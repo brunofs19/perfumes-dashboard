@@ -22,7 +22,7 @@ input[type=date] { min-width: 150px; }
 .topo h1 { font-size: 1.75rem; } .topo nav { display: flex; flex: 1; gap: 4px; }
 .topo nav a { display: grid; place-items: center; min-height: 44px; padding: 0 14px; color: #f3d9d8; text-decoration: none; font-weight: 500; border-bottom: 3px solid transparent; } .topo nav a[aria-current] { color: #fff; border-color: #f3d9d8; }
 .topo :focus-visible { outline-color: #fff; }
-.quem { display: flex; gap: 8px; } .quem select, .quem button { background: transparent; color: #fff; border-color: #ffffff59; } .quem option { color: var(--tinta); } .quem button:hover { background: #ffffff1f; }
+.quem { display: flex; gap: 8px; } .quem select, .quem button { background: transparent; color: #fff; border-color: #ffffff59; } .quem select { color-scheme: dark; } .quem button:hover { background: #ffffff1f; }
 main { max-width: 1500px; margin: auto; padding: 20px max(24px, env(safe-area-inset-right)) 60px max(24px, env(safe-area-inset-left)); }
 main section { min-width: 0; } main > section { margin-top: 32px; }
 .filtros, .linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .filtros { margin-bottom: 20px; } .filtros > input { flex: 1 1 260px; width: auto; } .filtros > .cheio { margin-left: auto; } .selecoes { display: contents; }

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { SEM_PROVADOR, type Look, type Peca, type Posicao } from '@/lib/tipos';
 import { USOS, disponivel, usosDe } from '@/lib/uso';
-import { Chips, Confirmar, Folha, Miniatura, acha, api, estacaoAgora, msg, urlFoto, useCloset, useUrl } from './ui';
+import { Chips, Confirmar, Folha, Foto, Miniatura, acha, api, estacaoAgora, msg, urlFoto, useCloset, useUrl } from './ui';
 
 type NoQuadro = Posicao & { id: string };
 type Ideia = { nome: string; pecas: string[]; motivo: string };
@@ -26,7 +26,7 @@ function Previa({ look, pecas }: { look: Look; pecas: Map<string, Peca> }) {
         const p = pecas.get(id);
         if (!p) return null;
         const m = look.montagem[i] ?? lugarDe(p, 0);
-        return <img key={id} src={fotoDe(p)} alt={p.nome} loading="lazy" style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%` }} />;
+        return <Foto key={id} src={fotoDe(p)} alt={p.nome} aviso={false} style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.l}%` }} />;
       })}
     </span>
   );
@@ -196,7 +196,7 @@ function Montador({ look, onFechar }: { look: Look | null; onFechar: () => void 
             <div className="quadro" ref={quadro} onPointerDown={(e) => e.target === e.currentTarget && setAtivoId('')}>
               {!itens.length && <p>Arraste as peças da arara para cá, ou toque nelas.</p>}
               {itens.map((i) => { const p = mapa.get(i.id); return p && (
-                <button type="button" key={i.id} className="solta" aria-label={`${p.nome}. Use as setas para mover`} aria-pressed={ativoId === i.id} style={{ left: `${i.x}%`, top: `${i.y}%`, width: `${i.l}%` }} {...noBoard(i)}><img src={fotoDe(p)} alt="" draggable={false} /></button>
+                <button type="button" key={i.id} className="solta" aria-label={`${p.nome}. Use as setas para mover`} aria-pressed={ativoId === i.id} style={{ left: `${i.x}%`, top: `${i.y}%`, width: `${i.l}%` }} {...noBoard(i)}><Foto src={fotoDe(p)} alt="" /></button>
               ); })}
             </div>
           )}

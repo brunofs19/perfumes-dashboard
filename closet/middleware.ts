@@ -7,5 +7,5 @@ export async function middleware(req: NextRequest) {
   return NextResponse.redirect(new URL('/entrar', req.url));
 }
 export const config = {
-  matcher: ['/((?!entrar|api/entrar|_next/static|_next/image|icone-|apple-icon|manifest.webmanifest|favicon).*)'],
+  matcher: ['/((?!entrar|api/entrar|_next/static|_next/image|icone-|sw.js|apple-icon|manifest.webmanifest|favicon).*)'],
 };
