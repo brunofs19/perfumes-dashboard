@@ -1,0 +1,159 @@
+'use client';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Dados, Peca } from '@/lib/tipos';
+
+export type Ctx = {
+  dados: Dados;
+  mudar: (f: (d: Dados) => Dados) => void;
+  dono: string; // nome da pessoa ativa, ou '' para todos
+  donoDe: (x: { dono: string }) => string;
+  avisar: (t: string) => void;
+  recarregar: () => void;
+};
+export const Contexto = createContext<Ctx>(null!);
+export const useCloset = () => useContext(Contexto);
+
+export async function api<T = any>(url: string, opts: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: opts.method ?? (opts.json || opts.form ? 'POST' : 'GET'),
+      body: opts.form ?? (opts.json ? JSON.stringify(opts.json) : undefined), cache: 'no-store',
+    });
+  } catch { throw new Error('Sem conexão. Tente de novo.'); }
+  if (r.status === 401) { location.href = '/entrar'; throw new Error('Entre de novo.'); }
+  if (!r.ok) {
+    const j = await r.json().catch(() => null);
+    throw new Error(j?.erro ?? (r.status === 413 ? 'As fotos ficaram grandes demais. Envie menos de uma vez.' : 'O servidor não respondeu. Tente de novo.'));
+  }
+  return (r.headers.get('content-type')?.startsWith('image/') ? r.blob() : r.json()) as Promise<T>;
+}
+export const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado.');
+
+export const urlFoto = (x: { id: string }, versao: string | null, mini = true, qual = 'foto') =>
+  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${mini ? '&t=mini' : ''}` : '';
+
+/** Reduz a foto no aparelho antes de enviar: sobe mais rápido e cabe no limite do servidor. */
+export async function prepararFoto(f: Blob, lado = 2048, q = 0.86): Promise<Blob> {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui ler esta foto.'))), 'image/jpeg', q));
+  } catch { throw new Error('Não consegui abrir esta foto. Use JPG ou PNG.'); } finally { URL.revokeObjectURL(url); }
+}
+
+export function useUrl(b: Blob | null) {
+  const [u, setU] = useState('');
+  useEffect(() => {
+    if (!b) { setU(''); return; }
+    const x = URL.createObjectURL(b); setU(x);
+    return () => URL.revokeObjectURL(x);
+  }, [b]);
+  return u;
+}
+
+export function BotaoFoto({ id, children, onFotos, varias, className = '', disabled }: {
+  id: string; children: ReactNode; onFotos: (f: File[]) => void; varias?: boolean; className?: string; disabled?: boolean;
+}) {
+  return (
+    <label className={`botao ${className}`} aria-disabled={disabled}>
+      {children}
+      <input id={id} type="file" accept="image/*" multiple={varias} disabled={disabled} className="oculto"
+        onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFotos(f); }} />
+    </label>
+  );
+}
+
+export function Folha({ titulo, onFechar, children, rodape, larga }: {
+  titulo: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; larga?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  return (
+    <dialog ref={ref} className={larga ? 'folha larga' : 'folha'} aria-label={titulo} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onFechar(); } }}>
+      <header><h2>{titulo}</h2><button type="button" className="leve" onClick={onFechar}>Fechar</button></header>
+      <div className="miolo">{children}</div>
+      {rodape && <footer>{rodape}</footer>}
+    </dialog>
+  );
+}
+
+/** Primeiro toque pede confirmação; o segundo executa. */
+export function Confirmar({ children, certeza, onSim, disabled }: { children: ReactNode; certeza: string; onSim: () => void; disabled?: boolean }) {
+  const [p, setP] = useState(false);
+  useEffect(() => { if (p) { const t = setTimeout(() => setP(false), 4000); return () => clearTimeout(t); } }, [p]);
+  return <button type="button" className={p ? 'perigo' : 'leve'} disabled={disabled} onClick={() => (p ? onSim() : setP(true))}>{p ? certeza : children}</button>;
+}
+
+export function Miniatura({ p, children }: { p: Peca; children?: ReactNode }) {
+  return (
+    <span className="mini">
+      {p.foto || p.original ? <img src={urlFoto(p, p.foto ?? p.original, true, p.foto ? 'foto' : 'original')} alt={p.nome} loading="lazy" draggable={false} /> : <i>{p.categoria || 'Sem foto'}</i>}
+      {children}
+    </span>
+  );
+}
+
+export function Chips({ nome, opcoes, valor, onMudar, vazio }: {
+  nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string;
+}) {
+  return (
+    <div className="chips" role="group" aria-label={nome}>
+      {vazio && <button type="button" aria-pressed={!valor} onClick={() => onMudar('')}>{vazio}</button>}
+      {opcoes.map((o) => <button type="button" key={o} aria-pressed={valor === o} onClick={() => onMudar(o)}>{o}</button>)}
+    </div>
+  );
+}
+
+export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const acha = (p: Peca, busca: string) => {
+  const alvo = semAcento([p.nome, p.marca, p.categoria, p.grupo, p.tamanho, p.loja, ...p.cores, ...p.tecido, ...p.estacoes].join(' '));
+  return semAcento(busca).split(/\s+/).every((t) => alvo.includes(t));
+};
+export const dataBR = (d: string) => (d ? d.split('-').reverse().join('/') : '');
+export const hojeISO = () => new Date().toLocaleDateString('sv-SE');
+export function haQuanto(d: string) {
+  const dias = Math.round((+new Date(`${hojeISO()}T12:00`) - +new Date(`${d}T12:00`)) / 864e5);
+  if (dias < 0) return 'data futura';
+  if (dias === 0) return 'hoje';
+  if (dias < 60) return `há ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+  return dias < 730 ? `há ${Math.floor(dias / 30.4)} meses` : `há ${Math.floor(dias / 365)} anos`;
+}
+/** Estação atual no Brasil. */
+export const estacaoAgora = () => {
+  const d = new Date(), n = (d.getMonth() + 1) * 100 + d.getDate();
+  return n >= 1221 || n < 321 ? 'Verão' : n < 621 ? 'Outono' : n < 923 ? 'Inverno' : 'Primavera';
+};
+
+/** Escolher várias peças de uma vez (malas e lavanderia). */
+export function Seletor({ titulo, pecas, marcadas, onFechar, onPronto }: {
+  titulo: string; pecas: Peca[]; marcadas: string[]; onFechar: () => void; onPronto: (ids: string[]) => void;
+}) {
+  const [sel, setSel] = useState(new Set(marcadas));
+  const [busca, setBusca] = useState('');
+  const [grupo, setGrupo] = useState('');
+  const grupos = [...new Set(pecas.map((p) => p.grupo).filter(Boolean))];
+  const vis = pecas.filter((p) => (!grupo || p.grupo === grupo) && acha(p, busca));
+  return (
+    <Folha titulo={titulo} larga onFechar={onFechar} rodape={<button type="button" className="cheio" onClick={() => onPronto([...sel])}>Confirmar {sel.size} {sel.size === 1 ? 'peça' : 'peças'}</button>}>
+      <input id="seletor-busca" type="search" placeholder="Buscar peça" aria-label="Buscar peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <Chips nome="Grupo" opcoes={grupos} valor={grupo} onMudar={setGrupo} vazio="Tudo" />
+      <div className="grade pequena">
+        {vis.map((p) => (
+          <button type="button" key={p.id} className="peca" aria-pressed={sel.has(p.id)} onClick={() => setSel((s) => { const n = new Set(s); if (!n.delete(p.id)) n.add(p.id); return n; })}>
+            <Miniatura p={p}>{sel.has(p.id) && <b className="selo">Escolhida</b>}</Miniatura><span className="nome">{p.nome}</span>
+          </button>
+        ))}
+      </div>
+      {!vis.length && <p className="nada">Nenhuma peça com esse filtro.</p>}
+    </Folha>
+  );
+}
