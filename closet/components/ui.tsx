@@ -1,6 +1,6 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Dados, Peca } from '@/lib/tipos';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Dados, Links, Peca } from '@/lib/tipos';
 
 export type Ctx = {
   dados: Dados;
@@ -30,8 +30,16 @@ export async function api<T = any>(url: string, opts: { method?: string; json?: 
 }
 export const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado.');
 
-export const urlFoto = (x: { id: string }, versao: string | null, mini = true, qual = 'foto') =>
-  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${mini ? '&t=mini' : ''}` : '';
+export const urlFoto = (x: { id: string; links: Links }, versao: string | null, mini = true, qual: keyof Links = 'foto') =>
+  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${mini ? '&t=mini' : ''}${x.links[qual] ? `&u=${encodeURIComponent(x.links[qual])}` : ''}` : '';
+
+/** Foto que tenta de novo se a rede falhar e avisa quando não dá. */
+export function Foto({ src, alt, aviso = true, ...resto }: { src: string; alt: string; aviso?: boolean; style?: CSSProperties }) {
+  const [n, setN] = useState(0);
+  useEffect(() => setN(0), [src]);
+  if (n >= 3) return aviso ? <i>A foto não carregou</i> : null;
+  return <img key={n} src={n ? `${src}&n=${n}` : src} alt={alt} loading="lazy" draggable={false} {...resto} onError={() => setTimeout(() => setN((x) => x + 1), 1500 * (n + 1))} />;
+}
 
 /** Reduz a foto no aparelho antes de enviar: sobe mais rápido e cabe no limite do servidor. */
 export async function prepararFoto(f: Blob, lado = 2048, q = 0.86): Promise<Blob> {
@@ -96,7 +104,7 @@ export function Confirmar({ children, certeza, onSim, disabled }: { children: Re
 export function Miniatura({ p, children }: { p: Peca; children?: ReactNode }) {
   return (
     <span className="mini">
-      {p.foto || p.original ? <img src={urlFoto(p, p.foto ?? p.original, true, p.foto ? 'foto' : 'original')} alt={p.nome} loading="lazy" draggable={false} /> : <i>{p.categoria || 'Sem foto'}</i>}
+      {p.foto || p.original ? <Foto src={urlFoto(p, p.foto ?? p.original, true, p.foto ? 'foto' : 'original')} alt={p.nome} /> : <i>{p.categoria || 'Sem foto'}</i>}
       {children}
     </span>
   );

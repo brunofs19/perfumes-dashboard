@@ -1,4 +1,8 @@
+/** Links temporários do Notion (1h). Vão junto dos dados para a foto não precisar de outra consulta ao Notion. */
+export type Links = { foto: string | null; original: string | null };
+
 export type Peca = {
+  links: Links;
   id: string;
   nome: string;
   dono: string;
@@ -29,12 +33,13 @@ export type Peca = {
   notionUrl: string;
 };
 
-export type CamposPeca = Omit<Peca, 'id' | 'foto' | 'original' | 'notionUrl' | 'status' | 'subtipos' | 'lavanderiaAte'>;
+export type CamposPeca = Omit<Peca, 'id' | 'links' | 'foto' | 'original' | 'notionUrl' | 'status' | 'subtipos' | 'lavanderiaAte'>;
 
 /** Posição de cada peça no quadro do look, em % do quadro, na ordem de `pecas`. */
 export type Posicao = { x: number; y: number; l: number };
 
 export type Look = {
+  links: Links;
   id: string;
   nome: string;
   dono: string;
@@ -45,7 +50,7 @@ export type Look = {
   notionUrl: string;
 };
 
-export type Pessoa = { id: string; nome: string; avatar: string | null };
+export type Pessoa = { links: Links; id: string; nome: string; avatar: string | null };
 
 export type Opcoes = Record<
   'grupo' | 'categoria' | 'marca' | 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'manga' | 'caimento',

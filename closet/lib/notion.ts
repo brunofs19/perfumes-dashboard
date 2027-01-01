@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Client } from '@notionhq/client';
 import { COLUNAS, EXTRAS } from './campos';
-import type { Look, Opcoes, Peca, Pessoa, Posicao, Remessa, Viagem } from './tipos';
+import type { Links, Look, Opcoes, Peca, Pessoa, Posicao, Remessa, Viagem } from './tipos';
 
 export const notion = new Client({
   auth: process.env.NOTION_TOKEN,
@@ -29,10 +29,10 @@ const arquivo = (p: any): string | null => {
 const versao = (url: string | null) => url && createHash('sha1').update(url.split('?')[0]).digest('hex').slice(0, 12);
 
 /* ---------- links das fotos (o Notion os renova a cada 1h) ---------- */
-type Links = { foto: string | null; original: string | null; ate: number };
-const links = new Map<string, Links>();
-function guardarLinks(id: string, foto: string | null, original: string | null) {
+const links = new Map<string, Links & { ate: number }>();
+function guardarLinks(id: string, foto: string | null, original: string | null): Links {
   links.set(id.replace(/-/g, ''), { foto, original, ate: Date.now() + 45 * 60_000 });
+  return { foto, original };
 }
 
 async function paginas(fonte: Fonte, sorts?: any[]): Promise<any[]> {
@@ -52,9 +52,8 @@ export function lerPeca(pg: any): Peca {
   const p = pg.properties;
   const foto = arquivo(p['Foto']);
   const original = arquivo(p['Foto original']);
-  guardarLinks(pg.id, foto, original);
   return {
-    id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), grupo: sel(p['Grupo']), categoria: sel(p['Categoria']),
+    links: guardarLinks(pg.id, foto, original), id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), grupo: sel(p['Grupo']), categoria: sel(p['Categoria']),
     marca: sel(p['Marca']), tamanho: txt(p['Tamanho']), cores: multi(p['Cores']), tecido: multi(p['Tecido']),
     estampa: multi(p['Estampa']), estacoes: multi(p['Estações']), ocasioes: multi(p['Ocasiões']), estilos: multi(p['Estilos']),
     uso: multi(p['Uso']), subtipos: multi(p['Subtipos']), manga: sel(p['Manga']), caimento: sel(p['Caimento']), loja: txt(p['Loja']), preco: p['Preço']?.number ?? null,
@@ -80,11 +79,10 @@ async function relacao(pg: any, nome: string): Promise<string[]> {
 export async function lerLook(pg: any): Promise<Look> {
   const p = pg.properties;
   const foto = arquivo(p['Foto no avatar']);
-  guardarLinks(pg.id, foto, null);
   let montagem: Posicao[] = [];
   try { montagem = JSON.parse(txt(p['Montagem']) || '[]').map(([x, y, l]: number[]) => ({ x, y, l })); } catch { /* texto editado à mão: o app reposiciona */ }
   return {
-    id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), pecas: await relacao(pg, 'Peças'), uso: sel(p['Uso']),
+    links: guardarLinks(pg.id, foto, null), id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), pecas: await relacao(pg, 'Peças'), uso: sel(p['Uso']),
     montagem, foto: versao(foto), notionUrl: pg.url,
   };
 }
@@ -114,8 +112,7 @@ export async function lerRemessa(pg: any): Promise<Remessa> {
 
 export function lerPessoa(pg: any): Pessoa {
   const avatar = arquivo(pg.properties['Avatar']);
-  guardarLinks(pg.id, avatar, null);
-  return { id: pg.id, nome: txt(pg.properties['Nome']), avatar: versao(avatar) };
+  return { links: guardarLinks(pg.id, avatar, null), id: pg.id, nome: txt(pg.properties['Nome']), avatar: versao(avatar) };
 }
 
 const recentes = [{ timestamp: 'created_time', direction: 'descending' }];
@@ -148,24 +145,37 @@ export async function paginaDe(id: string, fontes: Fonte[]): Promise<any> {
   return pg;
 }
 
-let enchendo: Promise<unknown> | null = null;
-export async function linkDaFoto(id: string, qual: 'foto' | 'original'): Promise<string | null> {
+/** Consulta só a página da foto pedida: reler as tabelas inteiras a cada foto estoura o limite do Notion. */
+async function linkDaFoto(id: string, qual: keyof Links): Promise<string | null> {
   const chave = id.replace(/-/g, '');
-  const valido = () => { const l = links.get(chave); return l && l.ate > Date.now() ? l : null; };
-  if (!valido()) {
-    // Servidor recém-iniciado: uma listagem só atende todas as fotos da tela.
-    enchendo ??= Promise.all([listarPecas(), listarLooks(), listarPessoas()]).finally(() => { enchendo = null; });
-    await enchendo;
-  }
-  return valido()?.[qual] ?? null;
+  const l = links.get(chave);
+  if (l && l.ate > Date.now()) return l[qual];
+  const pg = await paginaDe(id, ['pecas', 'looks', 'pessoas']);
+  const p = pg.properties;
+  return guardarLinks(pg.id, arquivo(p['Foto'] ?? p['Foto no avatar'] ?? p['Avatar']), arquivo(p['Foto original']))[qual];
 }
-export const esquecerLink = (id: string) => links.delete(id.replace(/-/g, ''));
 
-export async function baixarFoto(id: string, qual: 'foto' | 'original' = 'foto'): Promise<Buffer | null> {
+/** Só aceita endereços de arquivos do Notion, para o servidor não buscar qualquer coisa que peçam. */
+function linkDoNotion(u: string | null): string | null {
+  try {
+    const x = new URL(u ?? '');
+    const teste = process.env.NOTION_BASE_URL && x.origin === new URL(process.env.NOTION_BASE_URL).origin;
+    return teste || (x.protocol === 'https:' && /(^|\.)(amazonaws\.com|notion\.so|notion-static\.com|notionusercontent\.com)$/.test(x.hostname)) ? x.href : null;
+  } catch { return null; }
+}
+
+const buscar = (url: string) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+export async function baixarFoto(id: string, qual: keyof Links = 'foto', link: string | null = null): Promise<Buffer | null> {
+  const direto = linkDoNotion(link);
+  if (direto) {
+    const r = await buscar(direto);
+    if (r.ok) return Buffer.from(await r.arrayBuffer());
+    links.delete(id.replace(/-/g, '')); // venceu: pede um link novo
+  }
   const url = await linkDaFoto(id, qual);
   if (!url) return null;
-  const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
-  if (!r.ok) { esquecerLink(id); throw new Error(`O Notion não entregou a foto (${r.status}).`); }
+  const r = await buscar(url);
+  if (!r.ok) { links.delete(id.replace(/-/g, '')); throw new Error(`O Notion não entregou a foto (${r.status}).`); }
   return Buffer.from(await r.arrayBuffer());
 }
 

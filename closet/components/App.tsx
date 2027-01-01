@@ -26,6 +26,7 @@ export default function App() {
     const ir = () => { const a = ABAS.find((x) => x.toLowerCase() === location.hash.slice(1)); setAba(a ?? 'Closet'); };
     ir(); addEventListener('hashchange', ir);
     recarregar();
+    navigator.serviceWorker?.register('/sw.js').catch(() => {});
     return () => removeEventListener('hashchange', ir);
   }, [recarregar]);
   useEffect(() => { if (aviso) { const t = setTimeout(() => setAviso(''), 5000); return () => clearTimeout(t); } }, [aviso]);
