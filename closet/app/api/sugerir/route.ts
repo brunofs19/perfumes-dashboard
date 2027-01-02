@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ids, texto } from '@/lib/campos';
-import { sugerirLooks } from '@/lib/gemini';
+import { sugerirLooks } from '@/lib/claude';
 import { listarPecas, listarPessoas } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';
 import { USOS, disponivel, usosDe } from '@/lib/uso';

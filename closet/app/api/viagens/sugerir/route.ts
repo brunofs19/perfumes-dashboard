@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dataValida, texto } from '@/lib/campos';
-import { sugerirMala } from '@/lib/gemini';
+import { sugerirMala } from '@/lib/claude';
 import { listarPecas, listarPessoas } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';
 import { disponivel } from '@/lib/uso';

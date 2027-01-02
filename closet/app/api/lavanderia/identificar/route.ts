@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { identificarNaFoto } from '@/lib/gemini';
+import { identificarNaFoto } from '@/lib/claude';
 import { lerImagem, paraIA } from '@/lib/imagem';
 import { listarPecas } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';

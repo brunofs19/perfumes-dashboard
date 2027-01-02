@@ -1,13 +1,14 @@
 # Closet
 
-App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como banco de dados e o Gemini para tratar fotos, ler etiquetas, sugerir looks e vestir o avatar.
+App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como banco de dados. O Claude lê fotos, etiquetas e notas e sugere looks e malas; o Gemini só gera imagens: trata as fotos e veste o avatar.
 
 ## Colocar no ar
 
 1. **Notion**: em https://www.notion.so/profile/integrations crie uma integração interna com leitura, inserção e atualização de conteúdo. Dê acesso a ela (menu ••• > Conexões) nas cinco tabelas: Closet — Acloset, Looks, Pessoas, Viagens e Lavanderia.
-2. **Google AI Studio**: em https://aistudio.google.com/apikey crie uma chave com faturamento ativo. As fotos enviadas ao app passam pela IA do Google.
-3. **Vercel**: importe o repositório como um projeto novo, com **Root Directory = `closet`**, e cadastre as variáveis de `.env.example`: `CLOSET_SENHA`, `NOTION_TOKEN` e `GEMINI_API_KEY`.
-4. Abra o endereço no celular ou iPad e use Compartilhar > Adicionar à Tela de Início.
+2. **Claude**: em https://platform.claude.com/keys/api-keys crie uma chave com o escopo de um workspace (com o escopo Organização, os pedidos são recusados) e compre créditos em https://platform.claude.com/spending/billing. É uma conta à parte da assinatura do Claude. Sem chave ou créditos, o app não preenche os campos nem sugere, e avisa o motivo.
+3. **Google AI Studio**: em https://aistudio.google.com/apikey crie uma chave, clique em **Set up billing** e compre créditos (**Billing > Buy credits**). Sem créditos, o app não trata fotos e avisa o motivo.
+4. **Vercel**: importe o repositório como um projeto novo, com **Root Directory = `closet`**, e cadastre as variáveis de `.env.example`: `CLOSET_SENHA`, `NOTION_TOKEN`, `ANTHROPIC_API_KEY` e `GEMINI_API_KEY`.
+5. Abra o endereço no celular ou iPad e use Compartilhar > Adicionar à Tela de Início.
 
 ## Rodar no computador
 
@@ -20,5 +21,7 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 - Academia, Trabalho e Lazer não se misturam. A separação é feita no servidor (`lib/uso.ts`): a IA só recebe peças do uso pedido. A coluna Uso no Notion manda; vazia, o app deduz pelas ocasiões.
 - Peça sem dono é da primeira pessoa cadastrada.
 - Impermeabilização aparece em calçados e jaquetas (`impermeabiliza` em `lib/uso.ts`).
+- As fotos enviadas ao app passam pelas duas IAs. O modelo do Claude usado exige que a Anthropic guarde os pedidos por 30 dias.
+- A IA preenche os campos sozinha ao receber a foto. Numa peça já salva, "Preencher campos" completa só o que está vazio.
 - A foto original fica guardada em "Foto original" ao lado da tratada.
 - Apagar no app manda para a lixeira do Notion.

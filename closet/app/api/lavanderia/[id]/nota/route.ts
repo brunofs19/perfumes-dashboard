@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { textoNotion } from '@/lib/campos';
-import { conferirNota } from '@/lib/gemini';
+import { conferirNota } from '@/lib/claude';
 import { lerImagem, paraIA, paraWebp } from '@/lib/imagem';
 import { enviarFoto, lerPeca, lerRemessa, notion, paginaDe } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';
