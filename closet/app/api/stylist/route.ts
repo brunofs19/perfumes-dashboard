@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { acesso } from '@/lib/acesso';
 import { dataValida, ids, texto } from '@/lib/campos';
 import { conversarStylist } from '@/lib/claude';
-import { listarPecas, listarPessoas } from '@/lib/notion';
+import { listarPecas } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';
 import type { Fala } from '@/lib/tipos';
 import { disponivel, ehUso } from '@/lib/uso';
@@ -19,8 +20,8 @@ export const POST = (req: Request) => rota(async () => {
   const d = await req.json();
   const conversa = lerConversa(d.conversa), ultima = conversa[conversa.length - 1];
   if (!ultima || !('eu' in ultima) || conversa.some((f) => 'eu' in f && !f.eu)) return ruim('Escreva o que você precisa.');
-  const [todas, pessoas] = await Promise.all([listarPecas(), listarPessoas()]);
-  const dela = todas.filter((p) => (p.dono || pessoas[0]?.nome) === d.dono), base = dela.filter(disponivel);
+  const [todas, q] = await Promise.all([listarPecas(), acesso()]);
+  const dela = todas.filter((p) => (p.dono || q.primeiro) === q.para(d.dono)), base = dela.filter(disponivel);
   if (base.length < 2) return ruim('Há poucas peças disponíveis neste armário para montar um look.');
   return NextResponse.json(await conversarStylist(base, conversa, {
     dia: dataValida(d.dia) || new Date().toISOString().slice(0, 10), estacao: texto(d.estacao, 20),

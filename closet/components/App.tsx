@@ -38,8 +38,8 @@ export default function App() {
   useEffect(() => { if (dados) { setPortas((p) => p && 'abrindo'); const t = setTimeout(() => setPortas(''), 800); return () => clearTimeout(t); } }, [!dados]);
 
   const nomes = dados?.pessoas.map((p) => p.nome) ?? [];
-  const ativo = nomes.includes(dono) ? dono : '';
-  const primeiro = nomes[0] ?? '';
+  const ativo = dados?.eu || (nomes.includes(dono) ? dono : '');
+  const primeiro = dados?.primeiro ?? '';
   const ctx = useMemo(() => dados && ({
     dados, dono: ativo, recarregar, avisar: setAviso,
     mudar: (f: (d: Dados) => Dados) => setDados((d) => d && f(d)),

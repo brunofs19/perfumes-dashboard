@@ -95,6 +95,8 @@ main { max-width: 1560px; margin: auto; padding: 20px max(28px, env(safe-area-in
 .lendo { padding: 10px 14px; border-radius: 8px; background: var(--vinho); color: #fff; } .opcoes-filtro { border: 0; margin: 0; padding: 0; min-width: 0; } .opcoes-filtro legend { padding: 0 0 10px; }
 .pessoas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; } .pessoas section { display: grid; gap: 8px; align-content: start; } .avatar { display: grid; place-items: center; aspect-ratio: 3/4; background: var(--papel); border-radius: 10px; overflow: hidden; } .avatar img { width: 100%; height: 100%; object-fit: contain; } .avatar i { font-style: normal; color: var(--fraco); }
 
+/* Busca: o que há no armário do outro */
+.do-outro { scroll-margin-top: calc(var(--barra) + 12px + env(safe-area-inset-top)); display: grid; gap: 14px; margin-top: 24px; } .do-outro h2 small { display: block; margin-top: 2px; font: 500 1rem/1.3 var(--f-corpo); }
 /* Stylist: o convite embaixo da busca e a conversa */
 .pedir-look { display: flex; width: 100%; max-width: 560px; justify-content: start; gap: 12px; margin: 0 0 16px; padding: 10px 14px 10px 16px; border-color: var(--vinho); border-radius: 12px; background: var(--papel); text-align: left; } .pedir-look span { flex: 1; min-width: 0; } .pedir-look b { display: block; font: 600 1.15rem/1.2 var(--titulo); } .pedir-look small { display: block; margin-top: 2px; font-weight: 500; }
 .dizer { display: flex; gap: 10px; width: 100%; } .dizer input { flex: 1; min-width: 0; } .folha > footer .dizer .cheio { flex: none; }
@@ -141,6 +143,7 @@ progress { -webkit-appearance: none; appearance: none; width: 100%; height: 8px;
   .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; } .tudo > .grade { padding-inline: 16px; } .grade.pequena { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grade.looks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pastas { grid-template-columns: minmax(0, 1fr); } .resumo h2 { font-size: 1.7rem; }
   .palco { gap: 8px; } .coluna { gap: 6px; } .quadro:not(.previa) { width: min(100%, calc((100dvh - 436px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .8)); min-width: 200px; } .arara { gap: 8px; } .varal { margin-inline: -16px; max-height: none; min-height: 0; border-radius: 0; --u: 1.9px; } .varal .trilho.todas { flex-wrap: nowrap; justify-content: start; overflow: auto hidden; } .varal .peca { touch-action: pan-x; } .varal .bandeja { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 120px; overflow-x: auto; } .varal .bandeja.nicho-largo { grid-auto-columns: 180px; }
   .pedir-look { width: calc(100% - 32px); max-width: none; margin: 4px 16px 14px; } .ideias { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(82%, 320px); gap: 12px; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; } .ideias article { scroll-snap-align: start; }
+  .do-outro { padding-inline: 16px; }
   :root { --barra: 116px; } .aviso { bottom: calc(88px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: no-preference) {

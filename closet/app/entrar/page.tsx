@@ -19,7 +19,7 @@ export default function Entrar() {
       }}>
         <h1>Closet</h1>
         <p>Roupas, looks, malas e lavanderia.</p>
-        <label htmlFor="senha">Senha da casa</label>
+        <label htmlFor="senha">Sua senha</label>
         <input id="senha" type="password" autoComplete="current-password" autoFocus value={senha} onChange={(e) => setSenha(e.target.value)} />
         {erro && <p className="erro" role="alert">{erro}</p>}
         <button className="cheio" disabled={indo || !senha}>{indo ? 'Entrando…' : 'Entrar'}</button>

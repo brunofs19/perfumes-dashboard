@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { acesso } from '@/lib/acesso';
 import { limparCampos, paraNotion } from '@/lib/campos';
 import { lerImagem, paraGuardar, paraWebp } from '@/lib/imagem';
 import { FONTE, enviarFoto, lerPeca, notion } from '@/lib/notion';
@@ -10,7 +11,9 @@ export const POST = (req: Request) => rota(async () => {
   const original = await lerImagem(fd.get('original'));
   const tratada = await lerImagem(fd.get('tratada'));
   if (!original) return ruim('Falta a foto da peça.');
-  const props = paraNotion(limparCampos(JSON.parse(String(fd.get('campos') ?? '{}'))));
+  const campos = limparCampos(JSON.parse(String(fd.get('campos') ?? '{}')));
+  campos.dono = (await acesso()).para(campos.dono);
+  const props = paraNotion(campos);
   props['Foto original'] = await enviarFoto(await paraGuardar(original), 'original');
   props['Foto'] = await enviarFoto(await paraWebp(tratada ?? original, 2048, 90), 'foto');
   props['Adicionado em'] = { date: { start: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) } };

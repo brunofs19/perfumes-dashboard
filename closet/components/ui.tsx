@@ -201,8 +201,8 @@ export function Chips({ nome, opcoes, valor, onMudar, vazio }: {
 }
 
 export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-export const acha = (p: Peca, busca: string) => {
-  const alvo = semAcento([p.nome, p.marca, p.categoria, p.grupo, p.tamanho, p.loja, ...p.cores, ...p.estampa, ...p.tecido, ...p.estacoes].join(' '));
+export const acha = (p: Peca, busca: string, mais = '') => {
+  const alvo = semAcento([p.nome, p.marca, p.categoria, p.grupo, p.tamanho, p.loja, mais, ...p.cores, ...p.estampa, ...p.tecido, ...p.estacoes].join(' '));
   return semAcento(busca).split(/\s+/).every((t) => alvo.includes(t));
 };
 export const dataBR = (d: string) => (d ? d.split('-').reverse().join('/') : '');

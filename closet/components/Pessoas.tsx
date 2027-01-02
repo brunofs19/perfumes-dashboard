@@ -13,7 +13,7 @@ export default function Pessoas({ onFechar }: { onFechar: () => void }) {
     setIndo(k); setErro('');
     try {
       const p = await f();
-      mudar((d) => ({ ...d, pessoas: d.pessoas.some((x) => x.id === p.id) ? d.pessoas.map((x) => (x.id === p.id ? p : x)) : [...d.pessoas, p] }));
+      mudar((d) => ({ ...d, pessoas: d.pessoas.some((x) => x.id === p.id) ? d.pessoas.map((x) => (x.id === p.id ? p : x)) : (!d.eu || p.nome === d.eu) ? [...d.pessoas, p] : d.pessoas, cabePessoa: !d.eu }));
       return true;
     } catch (e) { setErro(msg(e)); return false; } finally { setIndo(''); }
   };
@@ -34,10 +34,11 @@ export default function Pessoas({ onFechar }: { onFechar: () => void }) {
           </section>
         ))}
       </div>
-      <form className="linha" onSubmit={async (e) => { e.preventDefault(); if (await fazer('nova', () => api('/api/pessoas', { json: { nome } }))) setNome(''); }}>
+      {dados.cabePessoa && <form className="linha" onSubmit={async (e) => { e.preventDefault(); if (await fazer('nova', () => api('/api/pessoas', { json: { nome } }))) setNome(''); }}>
         <label htmlFor="pessoa-nome" className="cresce">Adicionar pessoa<input id="pessoa-nome" value={nome} maxLength={60} placeholder="Nome" onChange={(e) => setNome(e.target.value)} /></label>
         <button disabled={!!indo || !nome.trim()}>Adicionar</button>
-      </form>
+      </form>}
+      <div><button type="button" className="leve" disabled={!!indo} onClick={async () => { setIndo('sair'); try { await api('/api/entrar', { method: 'DELETE' }); location.href = '/entrar'; } catch (e) { setErro(msg(e)); setIndo(''); } }}>{dados.eu ? `Sair do closet de ${dados.eu}` : 'Sair do closet'}</button></div>
     </Folha>
   );
 }

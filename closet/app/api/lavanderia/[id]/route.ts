@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { acesso } from '@/lib/acesso';
 import { ids, relacaoNotion, selectNotion } from '@/lib/campos';
 import { lerRemessa, marcarLavanderia, notion, paginaDe } from '@/lib/notion';
 import { rota } from '@/lib/rota';
@@ -17,5 +18,5 @@ export const PATCH = (req: Request, { params }: { params: Promise<{ id: string }
   const pg = await notion.pages.update({
     page_id: id, properties: { Devolvidas: relacaoNotion(voltou), 'Situação': selectNotion(fim ? 'Devolvida' : 'Na lavanderia') } as any,
   });
-  return NextResponse.json({ remessa: await lerRemessa(pg), pecas });
+  return NextResponse.json({ remessa: await lerRemessa(pg), pecas: (await acesso()).ver(pecas) });
 });
