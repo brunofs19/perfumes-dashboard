@@ -25,6 +25,8 @@ export const COLUNAS: Record<keyof CamposPeca, { coluna: string; tipo: Tipo }> =
   codigo: { coluna: 'Código do produto', tipo: 'rich_text' },
   impermeabilizado: { coluna: 'Impermeabilizado em', tipo: 'date' },
   notas: { coluna: 'Notas', tipo: 'rich_text' },
+  usos: { coluna: 'Usos', tipo: 'number' },
+  ultimoUso: { coluna: 'Último uso', tipo: 'date' },
 };
 
 /** Opções que ainda não existem na tabela, somadas às que já estão lá. */
@@ -36,6 +38,7 @@ export const EXTRAS: Partial<Opcoes> = {
     'Anel', 'Pulseira', 'Broche', 'Gravata', 'Lenço', 'Cachecol', 'Cinto', 'Luvas',
   ],
   tecido: ['Viscose', 'Modal', 'Ouro', 'Prata', 'Aço', 'Titânio', 'Acetato', 'Borracha'],
+  estampa: ['Risca De Giz', 'Pied De Poule', 'Príncipe De Gales', 'Camuflado', 'Paisley', 'Degradê'],
   estacoes: ['Verão', 'Outono', 'Inverno', 'Primavera'],
 };
 

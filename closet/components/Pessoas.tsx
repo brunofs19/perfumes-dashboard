@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Pessoa } from '@/lib/tipos';
+import { Icone } from './icones';
 import { BotaoFoto, Confirmar, Folha, api, msg, prepararFoto, urlFoto, useCloset } from './ui';
 
 export default function Pessoas({ onFechar }: { onFechar: () => void }) {
@@ -28,7 +29,7 @@ export default function Pessoas({ onFechar }: { onFechar: () => void }) {
             <BotaoFoto id={`avatar-${p.id}`} disabled={!!indo} onFotos={([f]) => fazer(p.id, async () => {
               const form = new FormData(); form.append('foto', await prepararFoto(f), 'avatar.jpg');
               return api(`/api/pessoas/${p.id}`, { method: 'PUT', form });
-            })}>{indo === p.id ? 'Enviando…' : p.avatar ? 'Trocar foto' : 'Enviar foto'}</BotaoFoto>
+            })}><Icone nome="camera" />{indo === p.id ? 'Enviando…' : p.avatar ? 'Trocar foto' : 'Enviar foto'}</BotaoFoto>
             {p.avatar && <Confirmar certeza="Remover mesmo?" disabled={!!indo} onSim={() => fazer(p.id, () => api(`/api/pessoas/${p.id}`, { method: 'DELETE' }))}>Remover foto</Confirmar>}
           </section>
         ))}

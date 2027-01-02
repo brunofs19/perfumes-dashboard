@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Client } from '@notionhq/client';
 import { COLUNAS, EXTRAS } from './campos';
-import type { Links, Look, Opcoes, Peca, Pessoa, Posicao, Remessa, Viagem } from './tipos';
+import type { Contagem, Links, Look, Opcoes, Peca, Pessoa, Posicao, Remessa, Viagem } from './tipos';
 
 export const notion = new Client({
   auth: process.env.NOTION_TOKEN,
@@ -58,7 +58,7 @@ export function lerPeca(pg: any): Peca {
     estampa: multi(p['Estampa']), estacoes: multi(p['Estações']), ocasioes: multi(p['Ocasiões']), estilos: multi(p['Estilos']),
     uso: multi(p['Uso']), subtipos: multi(p['Subtipos']), manga: sel(p['Manga']), caimento: sel(p['Caimento']), loja: txt(p['Loja']), preco: p['Preço']?.number ?? null,
     dataCompra: p['Data de compra']?.date?.start?.slice(0, 10) ?? '', impermeabilizado: p['Impermeabilizado em']?.date?.start?.slice(0, 10) ?? '', codigo: txt(p['Código do produto']), notas: txt(p['Notas']),
-    status: multi(p['Status']), lavanderiaAte: p['Lavanderia até']?.date?.start?.slice(0, 10) ?? '', foto: versao(foto), original: versao(original), notionUrl: pg.url,
+    usos: p['Usos']?.number ?? 0, ultimoUso: p['Último uso']?.date?.start?.slice(0, 10) ?? '', status: multi(p['Status']), lavanderiaAte: p['Lavanderia até']?.date?.start?.slice(0, 10) ?? '', foto: versao(foto), original: versao(original), notionUrl: pg.url,
   };
 }
 
@@ -187,6 +187,20 @@ export async function enviarFoto(img: Buffer, nome: string) {
     file: { filename, data: new Blob([new Uint8Array(img)], { type: 'image/webp' }) },
   });
   return { files: [{ type: 'file_upload', name: filename, file_upload: { id: up.id } }] };
+}
+
+/** A coluna "Custo por uso" é uma conta, preço dividido pelos usos, e precisa ser refeita quando um dos dois muda. */
+export const custoPorUso = (preco: number | null, usos: number) => ({ number: preco != null && usos > 0 ? Math.round((preco / usos) * 100) / 100 : null });
+/** Muda o contador de cada peça. Em sequência, pelo limite do Notion. */
+export async function contarUsos(pecas: string[], novo: (p: Peca) => Omit<Contagem, 'id'> | null) {
+  const r: Peca[] = [];
+  for (const id of pecas) {
+    const atual = lerPeca(await paginaDe(id, ['pecas'])), c = novo(atual);
+    r.push(!c ? atual : lerPeca(await notion.pages.update({ page_id: id, properties: {
+      Usos: { number: c.usos }, 'Último uso': { date: c.ultimoUso ? { start: c.ultimoUso } : null }, 'Custo por uso': custoPorUso(atual.preco, c.usos),
+    } as any })));
+  }
+  return r;
 }
 
 /** Liga ou desliga "Na lavanderia" nas peças, sem mexer nos outros status. Em sequência, pelo limite do Notion. */

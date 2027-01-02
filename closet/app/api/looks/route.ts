@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ids, textoNotion } from '@/lib/campos';
-import { USOS } from '@/lib/uso';
+import { ehUso } from '@/lib/uso';
 import { lerImagem, paraWebp } from '@/lib/imagem';
 import { FONTE, enviarFoto, lerLook, notion, paginaDe } from '@/lib/notion';
 import { rota, ruim } from '@/lib/rota';
@@ -18,7 +18,7 @@ export const POST = (req: Request) => rota(async () => {
     Nome: { title: [{ text: { content: nome } }] },
     Dono: { select: dono ? { name: dono } : null },
     'Peças': { relation: pecas.map((id) => ({ id })) },
-    Uso: { select: (USOS as readonly string[]).includes(d.uso) ? { name: d.uso } : null },
+    Uso: { select: ehUso(d.uso) ? { name: d.uso } : null },
     Montagem: textoNotion(JSON.stringify((Array.isArray(d.montagem) ? d.montagem : []).slice(0, 20)
       .map((m: any) => [m?.x, m?.y, m?.l].map((n) => Math.round(Number(n) || 0))))),
   };

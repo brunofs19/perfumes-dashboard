@@ -1,9 +1,10 @@
+import type { Ficha } from './claude';
 import { paraWebp } from './imagem';
 
-/** O Google só gera imagens: trata a foto da peça e veste o avatar. Ler e sugerir é com o Claude (claude.ts). */
+/** O Google só gera imagens: refotografa a peça e veste o avatar. Ler, conferir e sugerir é com o Claude (claude.ts). */
 const BASE = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com';
-// Se um modelo não aceitar o pedido, for aposentado ou estiver fora do ar, o app passa para o seguinte.
-const MODELOS = [...new Set([process.env.GEMINI_MODELO_IMAGEM || 'gemini-nano-banana-2.1', 'gemini-nano-banana-2.1', 'gemini-nano-banana-3', 'gemini-3.1-flash-image'])];
+// Se um modelo não aceitar o pedido, for aposentado, demorar ou estiver fora do ar, o app passa para o seguinte.
+const MODELOS = [...new Set([process.env.GEMINI_MODELO_IMAGEM || 'gemini-nano-banana-3', 'gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-image'])];
 
 /** Diz o que fazer quando o Google recusa. O código fica na frase para um print já mostrar a causa. */
 function recusa(status: number, corpo: string): string {
@@ -18,51 +19,97 @@ function recusa(status: number, corpo: string): string {
   return `O Google recusou este pedido. Tente com outra foto ${cod}.`;
 }
 
-async function pedir(parts: unknown[], generationConfig: unknown): Promise<any[]> {
-  if (!process.env.GEMINI_API_KEY) throw new Error('Falta configurar a chave GEMINI_API_KEY.');
-  const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig });
-  const signal = AbortSignal.timeout(110_000);
+type Ajustes = { tamanho?: '1K' | '2K'; pensar?: boolean; prazo?: number; sinal?: AbortSignal };
+const imagem = (b: Buffer) => ({ inlineData: { mimeType: 'image/jpeg', data: b.toString('base64') } });
+
+async function gerarImagem(parts: unknown[], aspectRatio: string, { tamanho = '2K', pensar = false, prazo = 110_000, sinal }: Ajustes = {}): Promise<Buffer> {
+  const chave = process.env.GEMINI_API_KEY;
+  if (!chave) throw new Error('Falta configurar a chave GEMINI_API_KEY.');
+  const fim = Date.now() + prazo;
   let erro = '';
-  for (const modelo of MODELOS) {
-    const r = await fetch(`${BASE}/v1beta/models/${modelo}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY }, body, signal,
-    });
-    if (r.ok) return (await r.json()).candidates?.[0]?.content?.parts ?? [];
-    const corpo = await r.text();
-    console.error('gemini', modelo, r.status, corpo.slice(0, 500));
-    if (!erro || r.status !== 404) erro = recusa(r.status, corpo); // 404 de um reserva não esconde a causa
-    if ([401, 402, 403, 429].includes(r.status) || /API_KEY|API key|FAILED_PRECONDITION/.test(corpo)) break; // é a conta ou a chave: outro modelo não resolve
+  for (let i = 0; i < MODELOS.length && (!i || fim - Date.now() > 15_000);) {
+    const modelo = MODELOS[i];
+    let status = 0, corpo = '';
+    try {
+      const limite = AbortSignal.timeout(Math.min(90_000, fim - Date.now()));
+      const r = await fetch(`${BASE}/v1beta/models/${modelo}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, signal: sinal ? AbortSignal.any([limite, sinal]) : limite,
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio, imageSize: tamanho }, ...(pensar && { thinkingConfig: { thinkingLevel: 'HIGH' } }) },
+        }),
+      });
+      status = r.status;
+      if (r.ok) {
+        const j = await r.json();
+        // Partes marcadas como "thought" são rascunhos do modelo, não o resultado.
+        const d = j.candidates?.[0]?.content?.parts?.filter((p: any) => p.inlineData?.data && !p.thought).pop();
+        if (d) return Buffer.from(d.inlineData.data, 'base64');
+        console.error('gemini', modelo, 'sem imagem', j.candidates?.[0]?.finishReason ?? j.promptFeedback?.blockReason);
+        erro ||= 'A IA não devolveu uma imagem para esta foto. Tente de novo ou use outra foto.';
+        i++; continue;
+      }
+      corpo = await r.text();
+    } catch (e) {
+      if (sinal?.aborted) throw e;
+      console.error('gemini', modelo, e);
+      erro ||= 'A IA do Google demorou demais ou não respondeu. Tente de novo.';
+      i++; continue;
+    }
+    console.error('gemini', modelo, status, corpo.slice(0, 500));
+    if (status === 400 && pensar && /thinking/i.test(corpo)) { pensar = false; continue; } // este modelo não tem esse ajuste: repete sem ele
+    if (!erro || status !== 404) erro = recusa(status, corpo); // 404 de um reserva não esconde a causa
+    if ([401, 402, 403, 429].includes(status) || /API_KEY|API key|FAILED_PRECONDITION/.test(corpo)) break; // é a conta ou a chave: outro modelo não resolve
+    i++;
   }
   throw new Error(erro);
 }
 
-const imagem = (b: Buffer) => ({ inlineData: { mimeType: 'image/jpeg', data: b.toString('base64') } });
+const APRESENTACAO: Record<Ficha['apresentacao'], string> = {
+  corpo: 'Clothing for the torso or legs: invisible mannequin (ghost mannequin) shot. The piece is filled by an invisible body that fits it well, camera straight on, level and symmetrical, showing the same side as in IMAGE 1. It has real volume: rounded chest, shoulders and back, sleeves hanging naturally close to the body with open, rounded cuffs, hem curving around the body. A collar or neckline stands around an invisible neck, so the inside of the back and the neck label can be seen. Trousers, shorts and skirts have an open, rounded waistband and legs hanging straight. Only a few soft natural drapes. No person, skin, mannequin, hanger, stand or pins.',
+  apoiado: 'Shoes, bags, caps, glasses, watches and jewelry: the item rests naturally on a white surface, seen from nearly the same angle as in IMAGE 1 so that no hidden side has to be invented, with its true three-dimensional shape, clean and well kept. If IMAGE 1 shows a pair, keep the pair. No person, hand, box or stand.',
+  plano: 'Ties, belts, scarves, socks, underwear and swimwear: neat flat lay seen from directly above, aligned, with the real thickness and relief of the material. No person, body shape, mannequin or hanger.',
+};
+/** Close de um detalhe da peça real: grande para o Google copiar, pequeno para o Claude comparar. */
+export type Close = { nome: string; descricao: string; texto: string; foto: Buffer; mini: Buffer };
+const escrito = (t: string) => `The lettering reads exactly "${t}" (${[...t].join('-')}).`;
 
-async function gerarImagem(parts: unknown[], aspectRatio: string): Promise<Buffer> {
-  const resp = await pedir(parts, {
-    responseModalities: ['IMAGE'], imageConfig: { aspectRatio, imageSize: '2K' },
-  });
-  // Partes marcadas como "thought" são rascunhos do modelo, não o resultado.
-  const d = resp.filter((p) => p.inlineData?.data && !p.thought).pop();
-  if (!d) throw new Error('A IA não devolveu uma imagem para esta foto. Tente outra foto.');
-  return paraWebp(Buffer.from(d.inlineData.data, 'base64'), 2048, 90);
-}
-
-export const tratarFoto = (foto: Buffer) =>
+/** Foto de estúdio da mesma peça. Os closes mostram o que se perderia na foto inteira: etiqueta, logo, botões. */
+export const fotografar = (peca: Buffer, ficha: Ficha | null, closes: Close[], ajuste: string, op: Ajustes) =>
   gerarImagem([
-    imagem(foto),
+    { text: 'IMAGE 1, the item (phone snapshot, may be creased, tilted or badly lit):' }, imagem(peca),
+    ...closes.flatMap((c, i) => [{ text: `IMAGE ${i + 2}, close-up of the same item (phone snapshot):` }, imagem(c.foto)]),
     {
-      text: `Edit this photo into a professional e-commerce catalog photo of the SAME item.
-- Keep only the main clothing item or accessory. Remove background, hanger, hands, people, mannequins and other objects.
-- If it is a garment: remove every wrinkle, crease and fold mark as if freshly steamed, straighten it and show it laid out symmetrically, front view, fully visible.
-- If it is a watch, jewelry, glasses, cap, bag or shoes: clean dust, smudges and glare and keep its real shape.
-- Be strictly faithful: same color and shade, fabric texture, print, pattern scale, stitching, buttons, pockets, collar, proportions, logos and lettering, watch dial and hands. Never add, remove or redesign a detail. Do not fix or invent text that is unreadable.
-- Sharp focus, high detail, soft even studio light, neutral white balance, pure white background (#FFFFFF), item centered with a small margin, no text, no watermark.`,
-    },
-  ], '1:1');
+      text: `Photograph the item in IMAGE 1 again in a professional studio, for the online catalog of a luxury fashion house. It must be recognized as this very same piece, not a similar one.
+${ficha ? `\nITEM: ${ficha.peca}. ${ficha.descricao}\n` : ''}
+PRESENTATION
+${ficha ? APRESENTACAO[ficha.apresentacao] : Object.values(APRESENTACAO).join('\n')}
 
-export const vestirAvatar = (avatar: Buffer, pecas: { foto: Buffer; nome: string }[]) =>
+KEEP IDENTICAL
+${closes.map((c, i) => `- IMAGE ${i + 2} shows: ${c.descricao}${c.texto ? ` ${escrito(c.texto)}` : ''}\n`).join('')}- Same color and shade, fabric and weave, cut, length and proportions; same number, size, color and position of buttons, lines, pockets, seams and logos.
+- Never add, remove, simplify or restyle a detail. If lettering cannot be read, leave it unreadable: never write another word or brand.
+- If a part is folded or hidden, complete it in the plainest way that matches what is visible.
+
+PHOTOGRAPHY
+Real photograph: medium-format camera, 100 mm lens, f/11, everything sharp. Large softbox from the upper left and weaker fill from the right, so that soft highlights and shading reveal the volume, with the fabric texture visible even in dark colors. Freshly steamed: no creases, fold marks, lint, hair or dust. Pure white background (#FFFFFF) up to the edges, with only a soft light-gray shadow close to the item. The item is complete, centered and level, and fills about 88% of the frame. No text or watermark outside the item.
+Avoid: flat cut-out look, 3D-render or plastic sheen, drawn edges, over-smoothed fabric, HDR.${ajuste ? `\n\nA PREVIOUS ATTEMPT WAS WRONG. This time: ${ajuste}` : ''}`,
+    },
+  ], '4:5', { pensar: true, ...op });
+
+/** Refaz ampliado um ponto da foto pronta, copiando da peça real. */
+export const consertar = (ponto: Buffer, reais: Buffer[], pedido: string, textos: string[], op: Ajustes) =>
   gerarImagem([
+    { text: 'IMAGE 1, part of a finished catalog photo:' }, imagem(ponto),
+    ...reais.flatMap((b, i) => [{ text: `IMAGE ${i + 2}, the real item at that spot (phone snapshot, may be tilted, creased or blurred):` }, imagem(b)]),
+    {
+      text: `Edit IMAGE 1. Change only this: ${pedido}
+${textos.map((t) => `${escrito(t)} Same typeface, weight, color, spacing and relative size as on the real item.\n`).join('')}Take shape, lettering, colors and proportions from the real item. Take perspective, light and sharpness from IMAGE 1. The result must look like the real woven, printed, sewn or metal detail photographed in a studio, never drawn or pasted on.
+Keep everything else in IMAGE 1 exactly as it is: framing, scale, position, fabric, seams, shadows and background. Do not crop, zoom, rotate or recompose.`,
+    },
+  ], '1:1', { tamanho: '1K', pensar: true, ...op });
+
+export const vestirAvatar = async (avatar: Buffer, pecas: { foto: Buffer; nome: string }[]) =>
+  paraWebp(await gerarImagem([
     { text: 'PERSON (adult, the app user):' }, imagem(avatar),
     ...pecas.flatMap((p, i) => [{ text: `ITEM ${i + 1}: ${p.nome}` }, imagem(p.foto)]),
     {
@@ -72,4 +119,4 @@ export const vestirAvatar = (avatar: Buffer, pecas: { foto: Buffer; nome: string
 - If the items do not cover the whole body, keep what the person already wears there, or use plain neutral basics. The person is always fully and modestly dressed.
 - Natural standing pose facing the camera, plain light studio background, soft light, sharp, no text.`,
     },
-  ], '3:4');
+  ], '3:4'), 2048, 90);

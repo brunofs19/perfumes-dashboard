@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { limparCampos, paraNotion } from '@/lib/campos';
-import { lerImagem, paraWebp } from '@/lib/imagem';
-import { baixarFoto, enviarFoto, lerPeca, notion, paginaDe } from '@/lib/notion';
+import { lerImagem, paraGuardar, paraWebp } from '@/lib/imagem';
+import { baixarFoto, custoPorUso, enviarFoto, lerPeca, notion, paginaDe } from '@/lib/notion';
 import { rota } from '@/lib/rota';
 
 export const maxDuration = 60;
@@ -12,14 +12,18 @@ export const PATCH = (req: Request, { params }: C) => rota(async () => {
   const { id } = await params;
   const atual = lerPeca(await paginaDe(id, ['pecas']));
   const fd = await req.formData();
-  const props = paraNotion(limparCampos(JSON.parse(String(fd.get('campos') ?? '{}'))));
+  const campos = limparCampos(JSON.parse(String(fd.get('campos') ?? '{}'))), props = paraNotion(campos);
+  if ('usos' in campos || 'preco' in campos) {
+    const { preco, usos } = { ...atual, ...campos };
+    props['Custo por uso'] = custoPorUso(preco, usos);
+  }
   const original = await lerImagem(fd.get('original'));
   const tratada = await lerImagem(fd.get('tratada'));
-  if (original) props['Foto original'] = await enviarFoto(await paraWebp(original), 'original');
+  if (original) props['Foto original'] = await enviarFoto(await paraGuardar(original), 'original');
   else if (tratada && !atual.original && atual.foto) {
     // Primeira vez que a foto é tratada: guarda a que existia antes de trocar.
     const antes = await baixarFoto(id);
-    if (antes) props['Foto original'] = await enviarFoto(await paraWebp(antes), 'original');
+    if (antes) props['Foto original'] = await enviarFoto(await paraGuardar(antes), 'original');
   }
   if (tratada || original) props['Foto'] = await enviarFoto(await paraWebp((tratada ?? original)!, 2048, 90), 'foto');
   const pg = await notion.pages.update({ page_id: id, properties: props as any });
