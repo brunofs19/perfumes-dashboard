@@ -25,6 +25,7 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 - "Usei hoje", na peça ou num look salvo, soma um uso em cada peça, no máximo um por dia (`app/api/pecas/usar`). O app grava as colunas Usos, Último uso e Custo por uso. Copiar a tabela do Acloset de novo pode apagar essa contagem.
 - A foto tratada tem posição padrão: calçado com o bico para a direita e boné de frente (`APRESENTACAO` em `lib/gemini.ts`). Peça antiga fora do padrão se acerta em Editar, "Tratar foto".
 - "O que vestir hoje?", no closet, é uma conversa com o Claude (`conversarStylist` em `lib/claude.ts`). Ele só recebe as peças disponíveis da pessoa, e o look que mistura usos é descartado no servidor.
+- Com `CLOSET_SENHA_2`, cada pessoa tem a sua senha e cuida só do que é seu (`lib/acesso.ts`): `CLOSET_SENHA` é da primeira pessoa cadastrada em Avatar e `CLOSET_SENHA_2`, da segunda. A lavanderia é da casa, e a busca do closet mostra também as peças do outro, só para consulta e sem o preço. Sem ela, uma senha abre tudo.
 - O tom ao lado de cada cor está em `CORES` (`lib/armario.ts`). O retalho de cada estampa está em `components/amostras.tsx`; estampa sem retalho próprio usa o último.
 - O gesto de voltar fecha uma coisa por vez, e cada folha aberta tem uma entrada no histórico do navegador (`components/voltar.ts`). As abas visitadas continuam montadas, para manter a busca e a posição.
 - Peça sem dono é da primeira pessoa cadastrada.

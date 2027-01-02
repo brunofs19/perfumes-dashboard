@@ -232,7 +232,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
             {escolha('categoria', 'Tipo', op.categoria)}
             {texto('marca', 'Marca', op.marca)}
             {texto('tamanho', 'Tamanho')}
-            {escolha('dono', 'De quem é', dados.pessoas.map((p) => p.nome))}
+            {!dados.eu && escolha('dono', 'De quem é', dados.pessoas.map((p) => p.nome))}
             {varias('cores', 'Cores', op.cores)}
             {varias('estampa', 'Estampa', op.estampa)}
           </Secao>

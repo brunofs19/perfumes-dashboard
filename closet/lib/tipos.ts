@@ -80,7 +80,8 @@ export type LookSugerido = { nome: string; uso: string; pecas: string[]; motivo:
 export type Resposta = { mensagem: string; looks: LookSugerido[]; atalhos: string[] };
 export type Fala = { eu: string } | Resposta;
 
-export type Dados = { pecas: Peca[]; looks: Look[]; pessoas: Pessoa[]; viagens: Viagem[]; remessas: Remessa[]; opcoes: Opcoes };
+/** `eu`: com uma senha para cada pessoa, o nome de quem entrou. `primeiro`: dono das peças sem dono. `cabePessoa`: ainda dá para cadastrar alguém. */
+export type Dados = { eu: string; primeiro: string; cabePessoa: boolean; pecas: Peca[]; looks: Look[]; pessoas: Pessoa[]; viagens: Viagem[]; remessas: Remessa[]; opcoes: Opcoes };
 
 /** Resposta da leitura automática: o que foi lido e o que é só estimativa visual. */
 export type Leitura = { campos: Partial<CamposPeca>; estimados: string[] };

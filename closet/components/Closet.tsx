@@ -47,6 +47,8 @@ export default function Closet() {
 
   const base = useMemo(() => dados.pecas.filter((p) => (!dono || donoDe(p) === dono) && (!uso || usosDe(p).includes(uso)) && acha(p, busca)), [dados.pecas, dono, donoDe, uso, busca]);
   const vis = useMemo(() => base.filter((p) => passa(p, f)), [base, f]);
+  // Com uma senha para cada pessoa, a busca mostra também as peças do outro, só para consulta. Dá para buscar pelo nome dele.
+  const doOutro = useMemo(() => (dados.eu && busca.trim() ? dados.pecas.filter((p) => donoDe(p) !== dados.eu && (!uso || usosDe(p).includes(uso)) && acha(p, busca, donoDe(p)) && passa(p, f)) : []), [dados, donoDe, uso, busca, f]);
   const vaos = useMemo(() => (por === 'Tipo' ? vaosPorTipo(vis) : vaosPor(vis, AGRUPAR[por])), [vis, por]);
   const ativos = [...LISTAS.flatMap(([k]) => f[k].map((v) => ({ v, tira: () => setF({ ...f, [k]: f[k].filter((x) => x !== v) }) }))), ...(f.situacao ? [{ v: f.situacao, tira: () => setF({ ...f, situacao: '' }) }] : [])];
   const procurando = !!(busca.trim() || uso || ativos.length);
@@ -65,16 +67,23 @@ export default function Closet() {
       {(procurando || f.situacao) && (
         <div className="ativos">
           <p role="status">{pecas(vis.length)}</p>
+          {doOutro.length > 0 && <button type="button" onClick={() => document.getElementById('do-outro')?.scrollIntoView()}>{doOutro.length} no armário de {donoDe(doOutro[0])}<Icone nome="abaixo" /></button>}
           {ativos.map((a) => <button type="button" key={a.v} aria-label={`Tirar o filtro ${a.v}`} onClick={a.tira}>{curto(a.v)}<Icone nome="fechar" /></button>)}
           <button type="button" className="leve" onClick={limpar}>Limpar</button>
         </div>
       )}
-      {!vis.length ? (procurando
+      {!vis.length && doOutro.length > 0 ? null : !vis.length ? (procurando
         ? <Vazio titulo="Nenhuma peça encontrada" texto="Tente outra palavra ou tire algum filtro."><button type="button" onClick={limpar}>Limpar busca e filtros</button></Vazio>
         : <Vazio titulo="O armário está vazio" texto="Tire a foto de uma peça. O app trata a imagem e preenche os campos."><Acao icone="mais" className="cheio" onClick={registrar}>Registrar peça</Acao></Vazio>
       ) : vista === 'grade' ? (
         <div className="grade">{vis.map((p) => <button type="button" key={p.id} value={p.id} className="peca cartao" onClick={abrir}><Miniatura p={p}><Lavando p={p} /></Miniatura><Nome p={p} /></button>)}</div>
       ) : <Armario vaos={vaos} abrirGavetas={procurando} cartao={(p) => <Guardada key={p.id} p={p} value={p.id} onClick={abrir} />} />}
+
+      {doOutro.length > 0 && (
+        <section id="do-outro" className="do-outro"><h2>No armário de {donoDe(doOutro[0])}<small>Só para consulta</small></h2>
+          <div className="grade">{doOutro.map((p) => <button type="button" key={p.id} value={p.id} className="peca cartao" onClick={abrir}><Miniatura p={p}><Lavando p={p} /></Miniatura><Nome p={p} /></button>)}</div>
+        </section>
+      )}
 
       {filtrando && (
         <Folha titulo="Filtrar" forma="baixa" onFechar={() => setFiltrando(false)} rodape={<>

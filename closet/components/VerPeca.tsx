@@ -22,10 +22,11 @@ export default function VerPeca({ p, onFechar, onEditar, onMontar }: { p: Peca; 
     ['De quem é', dados.pessoas.length > 1 && donoDe(p)],
     ['Código', p.codigo], ['Notas', p.notas],
   ];
+  const dela = !!dados.eu && donoDe(p) !== dados.eu; // peça do outro: só consulta
   const looks = dados.looks.filter((l) => l.pecas.includes(p.id));
   const r = rotulo(p);
   return (
-    <Folha titulo={r.titulo} sub={r.tipo} forma="larga" onFechar={onFechar} rodape={<>
+    <Folha titulo={r.titulo} sub={dela ? `No armário de ${donoDe(p)}` : r.tipo} forma="larga" onFechar={onFechar} rodape={!dela && <>
       <Acao icone="editar" onClick={() => onEditar()}>Editar</Acao>
       {disponivel(p) && <Acao icone="look" className="cheio" onClick={onMontar}>Montar look</Acao>}
     </>}>
@@ -33,19 +34,19 @@ export default function VerPeca({ p, onFechar, onEditar, onMontar }: { p: Peca; 
         <div className="lado">
           <div className="foto">
             {p.foto || p.original ? <img src={fotoDe(p, '')} alt={p.nome} /> : <p>Esta peça ainda não tem foto.</p>}
-            <BotaoFoto id="v-foto" onFotos={([f]) => onEditar(f)}><Icone nome="camera" />{p.foto || p.original ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>
+            {!dela && <BotaoFoto id="v-foto" onFotos={([f]) => onEditar(f)}><Icone nome="camera" />{p.foto || p.original ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>}
           </div>
         </div>
         <div className="sobre">
-          <div className="contador">
+          {!dela && <div className="contador">
             <p role="status"><b>{p.usos}</b> {p.usos === 1 ? 'uso' : 'usos'}<small>{p.ultimoUso ? `Último uso ${haQuanto(p.ultimoUso)}` : 'Ainda sem uso registrado'}</small></p>
             <Usei pecas={[p]} feito="Usada hoje" />
-          </div>
+          </div>}
           {p.status.includes('Na lavanderia') && <p className="nota">Está na lavanderia{p.lavanderiaAte && `, com volta prevista para ${dataBR(p.lavanderiaAte)}`}.</p>}
           {p.status.includes('Arquivado') && <p className="nota">Peça arquivada. Ela não entra em looks nem sugestões.</p>}
           <dl className="fatos">{fatos.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {looks.length > 0 && <p>Está {looks.length === 1 ? 'no look' : 'nos looks'} {looks.map((l) => l.nome).join(', ')}.</p>}
-          <a className="fora" href={p.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>
+          {!dela && <a className="fora" href={p.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>}
         </div>
       </div>
     </Folha>

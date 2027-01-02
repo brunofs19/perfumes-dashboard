@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { acesso } from '@/lib/acesso';
 import { dataValida, ids, relacaoNotion, selectNotion, texto, textoNotion, tituloNotion } from '@/lib/campos';
 import { lerImagem, paraWebp } from '@/lib/imagem';
 import { FONTE, enviarFoto, lerRemessa, marcarLavanderia, notion } from '@/lib/notion';
@@ -27,5 +28,5 @@ export const POST = (req: Request) => rota(async () => {
     } as any,
   });
   const atualizadas = await marcarLavanderia(pecas, true, previsao);
-  return NextResponse.json({ remessa: await lerRemessa(pg), pecas: atualizadas }, { status: 201 });
+  return NextResponse.json({ remessa: await lerRemessa(pg), pecas: (await acesso()).ver(atualizadas) }, { status: 201 });
 });
