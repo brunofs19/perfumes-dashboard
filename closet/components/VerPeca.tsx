@@ -12,7 +12,7 @@ export default function VerPeca({ p, onFechar, onEditar }: { p: Peca; onFechar: 
     ['Tamanho', p.tamanho],
     ['Cores', p.cores.length > 0 && <span className="cores">{p.cores.map((c) => <span key={c}><i className="tom" style={{ background: tomDe(c) }} />{c}</span>)}</span>],
     ['Tecido', p.tecido.join(', ')],
-    ['Para', usosDe(p).join(', ')],
+    ['Uso', usosDe(p).join(', ')],
     ['Estações', p.estacoes.join(', ')],
     ['Impermeabilizado', impermeabiliza(p) && (p.impermeabilizado ? `${dataBR(p.impermeabilizado)}, ${haQuanto(p.impermeabilizado)}` : 'Ainda não')],
     ['Comprado', [p.loja, p.preco != null && p.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), dataBR(p.dataCompra)].filter(Boolean).join(', ')],
@@ -38,7 +38,7 @@ export default function VerPeca({ p, onFechar, onEditar }: { p: Peca; onFechar: 
           {p.status.includes('Arquivado') && <p className="nota">Peça arquivada. Ela não entra em looks nem sugestões.</p>}
           <dl className="fatos">{fatos.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {looks.length > 0 && <p>Está {looks.length === 1 ? 'no look' : 'nos looks'} {looks.map((l) => l.nome).join(', ')}.</p>}
-          <a href={p.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>
+          <a className="fora" href={p.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>
         </div>
       </div>
     </Folha>

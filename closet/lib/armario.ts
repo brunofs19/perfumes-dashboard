@@ -62,8 +62,8 @@ const noPlural = (t: string) => curto(t).split(' ').map((w, i) => (i ? w.replace
   .map((w, i) => (!i || /^(comprid[ao]|curt[ao]|long[ao]|social|formal|casual|esportiv[ao])$/i.test(w) ? plural(w) : w)).join(' ');
 /** Título de um vão dividido: "Calças sociais, jeans e cargo". */
 function varios(tipos: string[]) {
-  const t = tipos.map(noPlural), pri = t[0].split(' ')[0];
-  const r = t.map((x, i) => (i && x.startsWith(`${pri} `) ? x.slice(pri.length + 1) : i ? x[0].toLowerCase() + x.slice(1) : x));
+  const t = tipos.map(noPlural), um = t[0].split(' ')[0];
+  const r = t.map((x, i) => (i && x.startsWith(`${um} `) ? x.slice(um.length + 1) : i ? x[0].toLowerCase() + x.slice(1) : x));
   const todos = r.length > 1 ? `${r.slice(0, -1).join(', ')} e ${r.at(-1)}` : r[0];
   return todos.length <= 34 ? todos : `${r.slice(0, 2).join(', ')} e mais`;
 }

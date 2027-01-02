@@ -141,7 +141,7 @@ function Detalhe({ r, onFechar }: { r: Remessa; onFechar: () => void }) {
   const fechada = r.situacao === 'Devolvida';
   return (
     <div className="mala">
-      <div className="barra"><Acao icone="voltar" className="leve" onClick={onFechar}>Voltar</Acao><a href={r.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a></div>
+      <div className="barra"><Acao icone="voltar" className="leve" onClick={onFechar}>Voltar</Acao><a className="fora" href={r.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a></div>
       <div className="resumo"><h2>{r.nome}</h2><p>Enviada em {dataBR(r.enviado)}{r.previsao && `, volta prevista para ${dataBR(r.previsao)}`}.{fechada && ' Remessa encerrada.'}</p></div>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="duas">

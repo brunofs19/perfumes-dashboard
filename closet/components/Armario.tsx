@@ -58,17 +58,21 @@ export function Partes({ pecas, todas = false, cartao, aoMontar }: { pecas: Peca
 }
 
 function Modulo({ vao, cartao, largura }: { vao: Vao; cartao: (p: Peca) => ReactNode; largura: number }) {
-  const id = useId(), [todas, setTodas] = useState(false), trilho = useRef<HTMLDivElement | null>(null);
+  const id = useId(), [todas, setTodas] = useState(false), trilho = useRef<HTMLDivElement | null>(null), secao = useRef<HTMLElement>(null);
   const guardar = useMemo(() => (el: HTMLDivElement | null) => { trilho.current ??= el; }, []);
   const ocupa = Math.max(...PARTES.slice(0, 2).map((l) => vao.pecas.map(jeitoDe).filter((j) => l.includes(j.onde)).reduce((s, j) => s + j.vaga, 16)));
   const sobra = largura > 0 && ocupa > largura;
   const correr = (k: number) => trilho.current?.scrollBy({ left: k * 0.8 * trilho.current.clientWidth, behavior: parado() ? 'auto' : 'smooth' });
+  const alternar = () => {
+    setTodas(!todas);
+    if (todas) requestAnimationFrame(() => secao.current?.scrollIntoView({ block: 'nearest' })); // o vão encolheu: volta para o começo dele
+  };
   return (
-    <section className="vao" aria-labelledby={id} style={{ '--ocupa': ocupa } as Medidas}>
+    <section ref={secao} className="vao" aria-labelledby={id} style={{ '--ocupa': ocupa } as Medidas}>
       <header className="tabua">
         <h2 id={id}>{vao.titulo} <small>{vao.pecas.length}</small></h2>
         {sobra && !todas && <span className="setas"><button type="button" aria-label={`Voltar em ${vao.titulo}`} onClick={() => correr(-1)}><Icone nome="voltar" /></button><button type="button" aria-label={`Avançar em ${vao.titulo}`} onClick={() => correr(1)}><Icone nome="avancar" /></button></span>}
-        {(sobra || todas) && <button type="button" aria-expanded={todas} aria-describedby={id} onClick={() => setTodas(!todas)}>{todas ? 'Recolher' : 'Ver todas'}</button>}
+        {(sobra || todas) && <button type="button" aria-expanded={todas} aria-describedby={id} onClick={alternar}>{todas ? 'Recolher' : 'Ver todas'}</button>}
       </header>
       <Partes pecas={vao.pecas} todas={todas} cartao={cartao} aoMontar={guardar} />
     </section>

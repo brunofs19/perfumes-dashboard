@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { curto } from '@/lib/armario';
 import type { Lugar } from '@/lib/recorte';
 import type { Dados, Links, Peca } from '@/lib/tipos';
@@ -114,7 +114,8 @@ export function Folha({ titulo, sub, onFechar, children, rodape, forma = '' }: {
   titulo: string; sub?: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; forma?: '' | 'larga' | 'baixa';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  // useLayoutEffect: fecha antes de a folha sair da página, e aí o foco do teclado volta para onde estava
+  useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
   return (
     <dialog ref={ref} className={`folha ${forma}`} aria-label={titulo} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onFechar(); } }}>
       <header><h2>{titulo}{sub && <small>{sub}</small>}</h2><button type="button" className="leve" onClick={onFechar}><Icone nome="fechar" />Fechar</button></header>

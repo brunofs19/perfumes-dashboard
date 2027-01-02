@@ -18,6 +18,9 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 
 ## Regras que valem a pena saber
 
+- O closet é desenhado como um armário (`components/Armario.tsx`). O lugar de cada tipo está em `lib/armario.ts`: cabide, presilha, prateleira ou gaveta, com as medidas em centímetros. Tipo com 10 peças ou mais ganha um vão só dele; os menores dividem um.
+- O servidor recorta o fundo da foto e põe a peça na altura certa do cabide (`lib/recorte.ts`). Foto com fundo que não seja branco ou transparente aparece inteira, sem recorte.
+- As imagens do móvel (`app/armario/`) são cenas 3D feitas no Blender. `vao-94.webp`, por exemplo, mostra 200 cm de largura por 94 cm de altura, mais 9 cm do tampo de baixo.
 - Academia, Trabalho e Lazer não se misturam. A separação é feita no servidor (`lib/uso.ts`): a IA só recebe peças do uso pedido. A coluna Uso no Notion manda; vazia, o app deduz pelas ocasiões.
 - Peça sem dono é da primeira pessoa cadastrada.
 - Impermeabilização aparece em calçados e jaquetas (`impermeabiliza` em `lib/uso.ts`).
