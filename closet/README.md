@@ -29,6 +29,9 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 - O tom ao lado de cada cor está em `CORES` (`lib/armario.ts`). O retalho de cada estampa está em `components/amostras.tsx`; estampa sem retalho próprio usa o último.
 - O gesto de voltar fecha uma coisa por vez, e cada folha aberta tem uma entrada no histórico do navegador (`components/voltar.ts`). As abas visitadas continuam montadas, para manter a busca e a posição.
 - Peça sem dono é da primeira pessoa cadastrada.
+- As gavetas Relógios e Perfumes leem duas tabelas à parte no Notion (`listarColecoes` em `lib/notion.ts`), sem gravar nada nelas. A integração precisa de acesso às duas; sem ele, o closet abre igual e avisa. Os ids podem ser trocados em `NOTION_RELOGIOS` e `NOTION_PERFUMES`.
+- Cada coleção é da primeira pessoa cadastrada. Para um item ser da outra pessoa, crie na tabela a coluna Dono, de seleção, com o nome dela. Quem não é dono só acha o item pela busca, sem valores nem papéis (`lib/colecoes.ts`).
+- As fotos do closet entram na ficha do relógio quando a marca é a mesma e a referência aparece no código, no nome ou nas notas da peça. Sem referência, entram só se um único relógio servir.
 - Impermeabilização aparece em calçados e jaquetas (`impermeabiliza` em `lib/uso.ts`).
 - Tratar a foto leva de 1 a 3 minutos (`lib/tratar.ts`): o Claude descreve a peça e acha etiqueta, logo e botões; o Google refaz a foto em estúdio vendo esses detalhes de perto; o Claude compara com a peça real; o Google corrige só o que saiu diferente. Se algo ainda puder estar errado, o app diz o quê. Sem o Claude, a foto sai sem essa conferência.
 - Cada foto tratada custa por volta de US$ 0,25, e até o dobro quando precisa de mais correções (estimativa pelos preços de tabela das duas IAs).

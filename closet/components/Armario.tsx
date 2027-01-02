@@ -1,6 +1,6 @@
 'use client';
 import { memo, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
-import { alturaDoVao, jeitoDe, type Vao } from '@/lib/armario';
+import { alturaDoVao, jeitoDe, quantos, type Vao } from '@/lib/armario';
 import type { Peca } from '@/lib/tipos';
 import { Foto, fotoDe } from './ui';
 import { Icone } from './icones';
@@ -67,7 +67,7 @@ function Titulo({ id, vao, vaos, ir }: { id: string; vao: Vao; vaos: Vao[]; ir: 
   return (
     <div className="ir">
       <h2 id={id}>{vao.titulo} <small>{vao.pecas.length}</small>{atalho && <Icone nome="abaixo" />}</h2>
-      {atalho && <select aria-label="Ir para outra parte do armário" value={vao.chave} onChange={(e) => ir(e.target.value)}>{vaos.map((v) => <option key={v.chave} value={v.chave}>{v.titulo} ({v.pecas.length})</option>)}</select>}
+      {atalho && <select aria-label="Ir para outra parte do armário" value={vao.chave} onChange={(e) => ir(e.target.value)}>{vaos.map((v) => <option key={v.chave} value={v.chave}>{v.titulo} ({quantos(v)})</option>)}</select>}
     </div>
   );
 }
@@ -94,19 +94,19 @@ function Modulo({ vao, vaos, ir, cartao, largura }: { vao: Vao; vaos: Vao[]; ir:
   );
 }
 
-function Gaveta({ vao, cartao, aberta: forcar }: { vao: Vao; cartao: (p: Peca) => ReactNode; aberta: boolean }) {
+function Gaveta({ vao, cartao, colecao, aberta: forcar }: { vao: Vao; cartao: (p: Peca) => ReactNode; colecao: (v: Vao) => ReactNode; aberta: boolean }) {
   const id = useId(), [clicada, setClicada] = useState<boolean | null>(null), aberta = clicada ?? forcar;
   useEffect(() => setClicada(null), [forcar]);
   return (
     <section className="gaveta" data-vao={vao.chave}>
-      <h2><button type="button" aria-expanded={aberta} aria-controls={id} onClick={() => setClicada(!aberta)}><span>{vao.titulo} <small>{vao.pecas.length}</small></span></button></h2>
-      <div id={id} className="aberta" hidden={!aberta}>{aberta && <Partes pecas={vao.pecas} cartao={cartao} />}</div>
+      <h2><button type="button" aria-expanded={aberta} aria-controls={id} onClick={() => setClicada(!aberta)}><span>{vao.titulo} <small>{quantos(vao)}</small></span></button></h2>
+      <div id={id} className="aberta" hidden={!aberta}>{aberta && <>{quantos(vao) > vao.pecas.length && <div className="bandeja nicho">{colecao(vao)}</div>}<Partes pecas={vao.pecas} cartao={cartao} /></>}</div>
     </section>
   );
 }
 
 /** O móvel inteiro. `abrirGavetas`: numa busca, as gavetas com resultado já aparecem abertas. */
-export default function Armario({ vaos, cartao, abrirGavetas }: { vaos: Vao[]; cartao: (p: Peca) => ReactNode; abrirGavetas: boolean }) {
+export default function Armario({ vaos, cartao, colecao, abrirGavetas }: { vaos: Vao[]; cartao: (p: Peca) => ReactNode; colecao: (v: Vao) => ReactNode; abrirGavetas: boolean }) {
   const ref = useRef<HTMLDivElement>(null), [largura, setLargura] = useState(0);
   useEffect(() => { // largura do móvel em centímetros, para saber em que vão as peças não cabem
     const el = ref.current!, medir = () => { const u = el.querySelector<HTMLElement>('.regua')!.offsetWidth / 100; if (u) setLargura(el.clientWidth / u); }; // zero: a aba está escondida
@@ -124,7 +124,7 @@ export default function Armario({ vaos, cartao, abrirGavetas }: { vaos: Vao[]; c
     <div className="armario" ref={ref}>
       <span className="regua" aria-hidden="true" />
       <div className="vaos">{vaos.filter((v) => !v.gaveta).map((v) => <Modulo key={v.chave} vao={v} vaos={vaos} ir={ir} cartao={cartao} largura={largura} />)}</div>
-      {gavetas.length > 0 && <div className="gaveteiro" style={{ '--n': gavetas.length } as Medidas}>{gavetas.map((v) => <Gaveta key={v.chave} vao={v} cartao={cartao} aberta={abrirGavetas} />)}</div>}
+      {gavetas.length > 0 && <div className="gaveteiro" style={{ '--n': gavetas.length } as Medidas}>{gavetas.map((v) => <Gaveta key={v.chave} vao={v} cartao={cartao} colecao={colecao} aberta={abrirGavetas} />)}</div>}
     </div>
   );
 }

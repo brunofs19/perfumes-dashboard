@@ -80,8 +80,24 @@ export type LookSugerido = { nome: string; uso: string; pecas: string[]; motivo:
 export type Resposta = { mensagem: string; looks: LookSugerido[]; atalhos: string[] };
 export type Fala = { eu: string } | Resposta;
 
-/** `eu`: com uma senha para cada pessoa, o nome de quem entrou. `primeiro`: dono das peças sem dono. `cabePessoa`: ainda dá para cadastrar alguém. */
-export type Dados = { eu: string; primeiro: string; cabePessoa: boolean; pecas: Peca[]; looks: Look[]; pessoas: Pessoa[]; viagens: Viagem[]; remessas: Remessa[]; opcoes: Opcoes };
+/** Relógio da tabela de relógios. `dono`: nome da pessoa. Para a outra pessoa, os campos de valor e papéis vêm vazios. */
+export type Relogio = {
+  links: Links; id: string; dono: string; modelo: string; marca: string; referencia: string; estilo: string; mostrador: string; tamanho: number | null;
+  material: string; movimento: string; pulseiras: string; status: string; estado: string; compra: string; garantia: string; revisao: string;
+  pago: number | null; pagoUSD: number | null; novo: number | null; novoUSD: number | null; usadoUSD: number | null; faixa: string;
+  decisao: string; analise: string; nota: string; manual: string; site: string; documentos: string; observacoes: string;
+  foto: string | null; notionUrl: string;
+};
+/** Perfume da tabela de perfumes. `nivel`: de 0 a 1. */
+export type Perfume = {
+  links: Links; id: string; dono: string; nome: string; marca: string; categoria: string; concentracao: string; familia: string[]; notas: string;
+  periodo: string; ocasiao: string[]; estilo: string; genero: string; nivel: number | null; tamanho: string; avaliacao: string; testado: string;
+  compra: string; pago: string; precoUSD: number | null; pais: string; indicado: string; observacoes: string; status: string; prioridade: string; site: string;
+  foto: string | null; notionUrl: string;
+};
+
+/** `eu`: com uma senha para cada pessoa, o nome de quem entrou. `primeiro`: dono das peças sem dono. `cabePessoa`: ainda dá para cadastrar alguém. `semAcesso`: tabelas que o Notion não deixou ler. */
+export type Dados = { eu: string; primeiro: string; cabePessoa: boolean; pecas: Peca[]; looks: Look[]; pessoas: Pessoa[]; viagens: Viagem[]; remessas: Remessa[]; opcoes: Opcoes; relogios: Relogio[]; perfumes: Perfume[]; semAcesso: string[] };
 
 /** Resposta da leitura automática: o que foi lido e o que é só estimativa visual. */
 export type Leitura = { campos: Partial<CamposPeca>; estimados: string[] };

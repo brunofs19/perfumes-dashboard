@@ -1,5 +1,5 @@
 import type { Lugar } from './recorte';
-import type { Peca } from './tipos';
+import type { Peca, Perfume, Relogio } from './tipos';
 
 /**
  * Como cada peça fica guardada e de que tamanho aparece. Medidas em centímetros: `topo` é a distância do teto do vão
@@ -78,7 +78,8 @@ const juntar = (pecas: Peca[], chaves: (p: Peca) => string[]) => {
   return [...m];
 };
 
-export type Vao = { chave: string; titulo: string; pecas: Peca[]; gaveta?: boolean };
+export type Vao = { chave: string; titulo: string; pecas: Peca[]; gaveta?: boolean; relogios?: Relogio[]; perfumes?: Perfume[] };
+export const quantos = (v: Vao) => v.pecas.length + (v.relogios?.length ?? 0) + (v.perfumes?.length ?? 0);
 /** Tipo com menos peças que isto divide o vão com os vizinhos do mesmo grupo. */
 const VAO_PROPRIO = 10;
 
@@ -101,4 +102,12 @@ export function vaosPor(pecas: Peca[], chaves: (p: Peca) => string[]): Vao[] {
   return juntar(pecas, (p) => { const k = chaves(p).filter(Boolean); return k.length ? k : [FIM]; })
     .sort(([a, x], [b, y]) => Number(a === FIM) - Number(b === FIM) || y.length - x.length)
     .map(([k, x]) => ({ chave: k, titulo: k, pecas: [...x].sort((a, b) => posGrupo(a.grupo) - posGrupo(b.grupo) || porCor(a, b)) }));
+}
+
+/** As duas últimas gavetas: relógios, junto com as peças do tipo relógio que não têm ficha própria, e perfumes. */
+export function comColecoes(vaos: Vao[], relogios: Relogio[], perfumes: Perfume[]): Vao[] {
+  const semFicha = vaos.filter((v) => v.gaveta && v.pecas.every((p) => /rel[óo]gio/i.test(p.categoria))), r = vaos.filter((v) => !semFicha.includes(v)), soltos = semFicha.flatMap((v) => v.pecas);
+  if (relogios.length || soltos.length) r.push({ chave: 'relogios', titulo: 'Relógios', pecas: soltos, gaveta: true, relogios });
+  if (perfumes.length) r.push({ chave: 'perfumes', titulo: 'Perfumes', pecas: [], gaveta: true, perfumes });
+  return r;
 }
