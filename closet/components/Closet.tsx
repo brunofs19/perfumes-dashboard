@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { curto, vaosPor, vaosPorTipo } from '@/lib/armario';
 import type { Peca } from '@/lib/tipos';
-import { USOS, ehUso, impermeabiliza, relogio, usosDe } from '@/lib/uso';
+import { USOS, ehUso, impermeabiliza, usosDe } from '@/lib/uso';
 import Armario, { Guardada, Lavando } from './Armario';
 import FormPeca from './FormPeca';
+import Stylist from './Stylist';
 import VerPeca from './VerPeca';
 import { Tom } from './amostras';
 import { Icone } from './icones';
@@ -14,8 +15,6 @@ const AGRUPAR: Record<string, (p: Peca) => string[]> = {
   Tipo: (p) => [p.categoria], Cor: (p) => p.cores.slice(0, 1), Marca: (p) => [p.marca], Estação: (p) => p.estacoes, Uso: (p) => usosDe(p),
 };
 const SITUACOES = ['Na lavanderia', 'Sem impermeabilização', 'Arquivadas'];
-/** Fica junto dos usos, no alto: mostra só os relógios. */
-const RELOGIOS = 'Relógios';
 type Lista = 'tipo' | 'cor' | 'marca' | 'estacao';
 type Filtro = Record<Lista, string[]> & { situacao: string };
 const SEM: Filtro = { tipo: [], cor: [], marca: [], estacao: [], situacao: '' };
@@ -36,7 +35,7 @@ const passa = (p: Peca, f: Filtro, menos?: Lista) =>
 export default function Closet() {
   const { dados, dono, donoDe, registrar, montarCom } = useCloset();
   const [busca, setBusca] = useState('');
-  const [uso, setUso] = useState(''); // um dos usos, RELOGIOS ou '' para tudo
+  const [uso, setUso] = useState(''); // um dos usos ou '' para tudo
   const [f, setF] = useState<Filtro>(SEM);
   const [vista, setVista] = useState('armario');
   const [por, setPor] = useState('Tipo');
@@ -46,7 +45,7 @@ export default function Closet() {
   const [editando, setEditando] = useState<{ p: Peca; foto?: File } | null>(null);
   useEffect(() => { setVista(ler('vista', 'armario')); const g = ler('por', 'Tipo'); setPor(g in AGRUPAR ? g : 'Tipo'); }, []);
 
-  const base = useMemo(() => dados.pecas.filter((p) => (!dono || donoDe(p) === dono) && (!uso || (uso === RELOGIOS ? relogio(p) : usosDe(p).includes(uso))) && acha(p, busca)), [dados.pecas, dono, donoDe, uso, busca]);
+  const base = useMemo(() => dados.pecas.filter((p) => (!dono || donoDe(p) === dono) && (!uso || usosDe(p).includes(uso)) && acha(p, busca)), [dados.pecas, dono, donoDe, uso, busca]);
   const vis = useMemo(() => base.filter((p) => passa(p, f)), [base, f]);
   const vaos = useMemo(() => (por === 'Tipo' ? vaosPorTipo(vis) : vaosPor(vis, AGRUPAR[por])), [vis, por]);
   const ativos = [...LISTAS.flatMap(([k]) => f[k].map((v) => ({ v, tira: () => setF({ ...f, [k]: f[k].filter((x) => x !== v) }) }))), ...(f.situacao ? [{ v: f.situacao, tira: () => setF({ ...f, situacao: '' }) }] : [])];
@@ -59,9 +58,10 @@ export default function Closet() {
     <>
       <div className="barra">
         <label className="busca"><Icone nome="busca" /><input id="busca" type="search" enterKeyHint="search" placeholder="Buscar peça ou marca" aria-label="Buscar" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
-        <Chips nome="Mostrar" opcoes={dados.pecas.some(relogio) ? [RELOGIOS, ...USOS] : USOS} icones={{ [RELOGIOS]: 'relogio' }} valor={uso} onMudar={setUso} vazio="Tudo" />
+        <Chips nome="Uso" opcoes={USOS} valor={uso} onMudar={setUso} vazio="Tudo" />
         <Acao icone="filtro" aria-haspopup="dialog" onClick={() => setFiltrando(true)}>Filtrar{ativos.length > 0 && <b className="conta">{ativos.length}</b>}</Acao>
       </div>
+      <Stylist />
       {(procurando || f.situacao) && (
         <div className="ativos">
           <p role="status">{pecas(vis.length)}</p>

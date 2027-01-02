@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { curto } from '@/lib/armario';
 import type { Lugar } from '@/lib/recorte';
-import type { Dados, Links, Peca } from '@/lib/tipos';
+import type { Dados, Links, LookSugerido, Peca } from '@/lib/tipos';
 import { Icone, type NomeIcone } from './icones';
 import { useVoltar } from './voltar';
 
@@ -15,6 +15,7 @@ export type Ctx = {
   recarregar: () => void;
   registrar: () => void; // abre o registro de peça em qualquer tela
   montarCom: (p: Peca, uso: string) => void; // vai para Looks já com esta peça no quadro
+  montarIdeia: (l: LookSugerido, dono: string) => void; // vai para Looks com o look do stylist no quadro
   verAvatares: () => void;
 };
 export const Contexto = createContext<Ctx>(null!);
@@ -183,8 +184,8 @@ export const Vazio = ({ titulo, texto, children }: { titulo: string; texto?: str
 export const Acao = ({ icone, children, className = '', ...resto }: { icone: NomeIcone; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) =>
   <button type="button" className={className} {...resto}><Icone nome={icone} />{children}</button>;
 
-export function Chips({ nome, opcoes, valor, onMudar, vazio, icones }: {
-  nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string; icones?: Record<string, NomeIcone>;
+export function Chips({ nome, opcoes, valor, onMudar, vazio }: {
+  nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { // a opção marcada não fica escondida na ponta da fila
@@ -194,7 +195,7 @@ export function Chips({ nome, opcoes, valor, onMudar, vazio, icones }: {
   return (
     <div ref={ref} className="chips" role="group" aria-label={nome}>
       {vazio && <button type="button" aria-pressed={!valor} onClick={() => onMudar('')}>{vazio}</button>}
-      {opcoes.map((o) => <button type="button" key={o} aria-pressed={valor === o} onClick={() => onMudar(o)}>{icones?.[o] && <Icone nome={icones[o]} />}{o}</button>)}
+      {opcoes.map((o) => <button type="button" key={o} aria-pressed={valor === o} onClick={() => onMudar(o)}>{o}</button>)}
     </div>
   );
 }

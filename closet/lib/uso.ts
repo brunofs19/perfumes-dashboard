@@ -36,7 +36,6 @@ export function usosDe(p: Pick<Peca, 'uso' | 'categoria' | 'subtipos'>): string[
 }
 
 export const disponivel = (p: Peca) => !p.status.some((s) => s === 'Na lavanderia' || s === 'Arquivado' || s === 'Fora das sugestões');
-export const relogio = (p: Pick<Peca, 'categoria'>) => /rel[óo]gio/i.test(p.categoria);
 
 /** Calçados e jaquetas têm controle de impermeabilização. */
 export const impermeabiliza = (p: { grupo: string; categoria: string }) =>

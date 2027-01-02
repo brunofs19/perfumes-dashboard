@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type RefObject } from 'react';
 import { jeitoDe, vaosPorTipo } from '@/lib/armario';
-import { SEM_PROVADOR, type Look, type Peca, type Posicao } from '@/lib/tipos';
+import { SEM_PROVADOR, type Look, type LookSugerido, type Peca, type Posicao } from '@/lib/tipos';
 import { USOS, disponivel, usosDe } from '@/lib/uso';
 import { Guardada, Partes } from './Armario';
 import Usei from './Usei';
@@ -11,8 +11,8 @@ import { useTela } from './voltar';
 
 type NoQuadro = Posicao & { id: string };
 type Ideia = { nome: string; pecas: string[]; motivo: string };
-/** Peça que vem do closet para um look, com o uso que estava filtrado lá, ou ''. */
-export type Semente = { p: Peca; uso: string };
+/** O que vem do closet para um look: uma peça, com o uso que estava filtrado lá ou '', ou um look do stylist. */
+export type Semente = { p: Peca; uso: string } | { ideia: LookSugerido; dono: string };
 const LUGAR: Record<string, [number, number, number]> = {
   Chapéu: [38, 0, 22], 'Parte de cima': [10, 14, 42], Agasalho: [48, 12, 44], Calça: [22, 48, 38], Saia: [22, 48, 38],
   Vestido: [25, 15, 50], Sapato: [55, 74, 28], Joias: [4, 60, 16], Bolsa: [68, 52, 26],
@@ -23,10 +23,10 @@ const lugarDe = (p: Peca, outros: number): NoQuadro => {
   const [x, y, l] = p.grupo === 'Calça' && jeitoDe(p).escala > 1 ? [28, 44, 27] : LUGAR[p.grupo] ?? [4, 4, 18]; // calça comprida é estreita e alta
   return { id: p.id, x: entre(x + outros * 7, 0, 100 - l), y: entre(y + outros * 6, 0, 88), l };
 };
-const arrumar = (ps: Peca[]) => ps.map((p, i) => lugarDe(p, ps.slice(0, i).filter((q) => q.grupo === p.grupo).length));
+export const arrumar = (ps: Peca[]) => ps.map((p, i) => lugarDe(p, ps.slice(0, i).filter((q) => q.grupo === p.grupo).length));
 
 /** As peças arrumadas no quadro, sem mexer. */
-const Composicao = ({ itens, mapa }: { itens: NoQuadro[]; mapa: Map<string, Peca> }) => (
+export const Composicao = ({ itens, mapa }: { itens: NoQuadro[]; mapa: Map<string, Peca> }) => (
   <span className="quadro previa">{itens.map((i) => { const p = mapa.get(i.id); return p && <Foto key={i.id} src={fotoDe(p)} alt={p.nome} aviso={false} style={{ left: `${i.x}%`, top: `${i.y}%`, width: `${i.l}%` }} />; })}</span>
 );
 const itensDe = (look: Look, mapa: Map<string, Peca>): NoQuadro[] => look.pecas.flatMap((id, i) => { const p = mapa.get(id); return p ? [{ ...(look.montagem[i] ?? lugarDe(p, 0)), id }] : []; });
@@ -34,15 +34,15 @@ const itensDe = (look: Look, mapa: Map<string, Peca>): NoQuadro[] => look.pecas.
 export default function Looks({ semente, onUsada }: { semente: Semente | null; onUsada: () => void }) {
   const { dados, dono, donoDe } = useCloset();
   const [aberto, setAberto] = useState<{ look?: Look; semente?: Semente } | null>(null);
-  const juntar = useRef<((p: Peca) => void) | null>(null); // põe a peça no look que está aberto
+  const juntar = useRef<((s: Semente) => boolean) | null>(null); // entrega ao look que está aberto; falso = ele pode dar lugar ao novo
   const [uso, setUso] = useState('');
   const mapa = useMemo(() => new Map(dados.pecas.map((p) => [p.id, p])), [dados.pecas]);
   useEffect(() => {
     if (!semente) return;
-    if (juntar.current) juntar.current(semente.p); else setAberto({ semente });
+    if (!juntar.current?.(semente)) setAberto({ semente });
     onUsada();
   }, [semente, onUsada]);
-  if (aberto) return <Montador look={aberto.look} semente={aberto.semente} usoInicial={uso} juntar={juntar} onFechar={() => setAberto(null)} />;
+  if (aberto) return <Montador key={aberto.semente && 'ideia' in aberto.semente ? aberto.semente.ideia.pecas.join() : 'look'} look={aberto.look} semente={aberto.semente} usoInicial={uso} juntar={juntar} onFechar={() => setAberto(null)} />;
   const vis = dados.looks.filter((l) => (!dono || donoDe(l) === dono) && (!uso || l.uso === uso));
   const montar = <Acao icone="mais" className="cheio" onClick={() => setAberto({})}>Montar look</Acao>;
   return (
@@ -60,13 +60,14 @@ export default function Looks({ semente, onUsada }: { semente: Semente | null; o
   );
 }
 
-function Montador({ look, semente, usoInicial, juntar, onFechar }: { look?: Look; semente?: Semente; usoInicial: string; juntar: RefObject<((p: Peca) => void) | null>; onFechar: () => void }) {
+function Montador({ look, semente, usoInicial, juntar, onFechar }: { look?: Look; semente?: Semente; usoInicial: string; juntar: RefObject<((s: Semente) => boolean) | null>; onFechar: () => void }) {
   const { dados, mudar, dono: ativo, donoDe, avisar, verAvatares } = useCloset();
   const mapa = useMemo(() => new Map(dados.pecas.map((p) => [p.id, p])), [dados.pecas]);
-  const [dono, setDono] = useState(look ? donoDe(look) : semente ? donoDe(semente.p) : ativo || dados.pessoas[0]?.nome || '');
-  const [uso, setUso] = useState(look?.uso || (semente ? semente.uso || usosDe(semente.p)[0] : usoInicial) || 'Casual');
-  const [nome, setNome] = useState(look?.nome ?? '');
-  const [itens, setItens] = useState<NoQuadro[]>(() => (look ? itensDe(look, mapa) : semente ? arrumar([semente.p]) : []));
+  const ideia = semente && 'ideia' in semente ? semente : null, peca = semente && 'p' in semente ? semente : null;
+  const [dono, setDono] = useState(look ? donoDe(look) : ideia ? ideia.dono : peca ? donoDe(peca.p) : ativo || dados.pessoas[0]?.nome || '');
+  const [uso, setUso] = useState(look?.uso || ideia?.ideia.uso || (peca ? peca.uso || usosDe(peca.p)[0] : usoInicial) || 'Casual');
+  const [nome, setNome] = useState(look?.nome ?? ideia?.ideia.nome ?? '');
+  const [itens, setItens] = useState<NoQuadro[]>(() => (look ? itensDe(look, mapa) : arrumar(ideia ? ideia.ideia.pecas.flatMap((id) => mapa.get(id) ?? []) : peca ? [peca.p] : [])));
   const [ativoId, setAtivoId] = useState('');
   const [parte, setParte] = useState(''); // vão aberto no varão
   const [busca, setBusca] = useState('');
@@ -106,7 +107,12 @@ function Montador({ look, semente, usoInicial, juntar, onFechar }: { look?: Look
     setAtivoId(p.id); trocou();
   };
   useEffect(() => {
-    juntar.current = (p) => { if (donoDe(p) === dono) { setVerAvatar(false); por(p); } else avisar(`Este look é de ${dono}. Para usar a peça de ${donoDe(p)}, salve ou feche o look e comece outro.`); };
+    juntar.current = (s) => {
+      if ('ideia' in s) { if (mudou || salvando) avisar('Há um look aberto sem salvar. Salve ou feche este e abra de novo a sugestão, que continua na conversa.'); return mudou || salvando; }
+      const { p } = s;
+      if (donoDe(p) === dono) { setVerAvatar(false); por(p); } else avisar(`Este look é de ${dono}. Para usar a peça de ${donoDe(p)}, salve ou feche o look e comece outro.`);
+      return true;
+    };
     return () => { juntar.current = null; };
   });
   const tirar = (id: string) => { setItens((l) => l.filter((i) => i.id !== id)); setAtivoId(''); trocou(); };
