@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Peca, Viagem } from '@/lib/tipos';
-import { Confirmar, Folha, Miniatura, Seletor, api, dataBR, hojeISO, msg, useCloset } from './ui';
+import { Acao, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, useCloset } from './ui';
 
 const periodo = (v: Viagem) => [v.ida, v.volta].filter(Boolean).map(dataBR).join(' a ');
+const progresso = (v: Viagem) => ({ prontos: v.naMala.length + v.checklist.filter((i) => i.ok).length, total: v.pecas.length + v.checklist.length });
 
 export default function Viagens() {
   const { dados, mudar, dono, donoDe } = useCloset();
@@ -14,16 +15,18 @@ export default function Viagens() {
   const hoje = hojeISO();
   const vis = dados.viagens.filter((x) => !dono || donoDe(x) === dono)
     .sort((a, b) => Number((a.volta || a.ida || '9') < hoje) - Number((b.volta || b.ida || '9') < hoje) || (a.ida || '9').localeCompare(b.ida || '9'));
+  const criar = <Acao icone="mais" className="cheio" onClick={() => setNova(true)}>Nova viagem</Acao>;
   return (
     <>
-      <div className="filtros"><p className="cresce">Cada viagem é uma pasta com a mala e o checklist.</p><button type="button" className="cheio" onClick={() => setNova(true)}>Nova viagem</button></div>
-      {!vis.length ? <div className="vazio"><p>Nenhuma viagem ainda. Crie a primeira e peça uma sugestão de mala.</p></div> : (
-        <div className="pastas">{vis.map((x) => (
+      <div className="barra"><h2>Viagens</h2>{vis.length > 0 && criar}</div>
+      {!vis.length ? <Vazio titulo="Nenhuma viagem ainda" texto="Crie a viagem com destino e datas. O app sugere a mala e o checklist.">{criar}</Vazio> : (
+        <div className="pastas">{vis.map((x) => { const { prontos, total } = progresso(x); return (
           <button type="button" key={x.id} className="pasta" onClick={() => setAberta(x.id)}>
-            <h3>{x.nome}</h3><p>{[x.destino, periodo(x)].filter(Boolean).join(' · ')}</p>
-            <small>{x.naMala.length} de {x.pecas.length} peças na mala · {x.checklist.filter((i) => i.ok).length} de {x.checklist.length} itens</small>
+            <Tira pecas={x.pecas.map((id) => dados.pecas.find((p) => p.id === id))} />
+            <h3>{x.nome}</h3><span>{[x.destino, periodo(x)].filter(Boolean).join(', ')}</span>
+            {total ? <><progress value={prontos} max={total} aria-hidden="true" /><small>{prontos} de {total} prontos</small></> : <small>Mala ainda vazia</small>}
           </button>
-        ))}</div>
+        ); })}</div>
       )}
       {nova && <NovaViagem onFechar={() => setNova(false)} onPronta={(x) => { mudar((d) => ({ ...d, viagens: [x, ...d.viagens] })); setNova(false); setAberta(x.id); }} />}
     </>
@@ -95,12 +98,14 @@ function Mala({ inicial, onFechar }: { inicial: Viagem; onFechar: () => void }) 
   const [obs, setObs] = useState('');
   const [item, setItem] = useState('');
   const [seletor, setSeletor] = useState(false);
+  const completa = !!(v.destino.trim() && v.ida && v.volta);
+  const [editando, setEditando] = useState(!completa);
   const por = (p: Partial<Viagem>) => { mudar((d) => ({ ...d, viagens: d.viagens.map((x) => (x.id === v.id ? { ...x, ...p } : x)) })); gravar(p); };
   const pecas = v.pecas.map((id) => dados.pecas.find((p) => p.id === id)).filter((p): p is Peca => !!p);
   const minhas = dados.pecas.filter((p) => v.pecas.includes(p.id) || (donoDe(p) === donoDe(v) && !p.status.includes('Arquivado')));
   const looks = dados.looks.filter((l) => donoDe(l) === donoDe(v));
   const definir = (ids: string[]) => por({ pecas: ids, naMala: v.naMala.filter((x) => ids.includes(x)) });
-  const prontos = v.naMala.length + v.checklist.filter((i) => i.ok).length, total = v.pecas.length + v.checklist.length;
+  const { prontos, total } = progresso(v);
 
   async function sugerir() {
     setIndo(true); setErro('');
@@ -114,35 +119,39 @@ function Mala({ inicial, onFechar }: { inicial: Viagem; onFechar: () => void }) 
   }
   return (
     <div className="mala">
-      <div className="filtros">
-        <button type="button" className="leve" onClick={onFechar}>Voltar</button><h2 className="cresce">{v.nome || 'Viagem'}</h2>
+      <div className="barra">
+        <Acao icone="voltar" className="leve" onClick={onFechar}>Voltar</Acao>
         <small role="status">{gravando ? 'Salvando…' : ''}</small>
-        <Confirmar certeza="Apagar mesmo?" onSim={async () => {
-          try { await api(`/api/viagens/${v.id}`, { method: 'DELETE' }); avisar('Viagem na lixeira do Notion.'); onFechar(); mudar((d) => ({ ...d, viagens: d.viagens.filter((x) => x.id !== v.id) })); } catch (e) { setErro(msg(e)); }
-        }}>Apagar</Confirmar>
+        <Acao icone={editando ? 'certo' : 'editar'} aria-expanded={editando} onClick={() => setEditando(!editando)}>{editando ? 'Pronto' : 'Editar viagem'}</Acao>
       </div>
       {erroGravar && <p className="erro" role="alert">Não salvou: {erroGravar} <button type="button" onClick={enviar}>Tentar de novo</button></p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <Campos v={v} por={por} />
-      <label className="progresso" htmlFor="v-prog-barra">{prontos} de {total} prontos<progress id="v-prog-barra" value={prontos} max={total || 1} /></label>
+      <div className="resumo">
+        <h2>{v.nome || 'Viagem'}</h2>
+        {!editando && <p>{[v.destino, periodo(v)].filter(Boolean).join(', ')}{v.programacao && <small>{v.programacao}</small>}</p>}
+        {editando && <><Campos v={v} por={por} /><div><Confirmar certeza="Apagar mesmo?" onSim={async () => {
+          try { await api(`/api/viagens/${v.id}`, { method: 'DELETE' }); avisar('Viagem na lixeira do Notion.'); onFechar(); mudar((d) => ({ ...d, viagens: d.viagens.filter((x) => x.id !== v.id) })); } catch (e) { setErro(msg(e)); }
+        }}>Apagar viagem</Confirmar></div></>}
+        {total > 0 && <label className="progresso" htmlFor="v-prog-barra">{prontos} de {total} prontos<progress id="v-prog-barra" value={prontos} max={total} /></label>}
+      </div>
       <div className="duas">
         <section>
           <h3>Roupas da mala</h3>
           <div className="linha">
-            <button type="button" className="cheio" disabled={indo || !(v.destino.trim() && v.ida && v.volta)} onClick={sugerir}>{indo ? 'Montando a mala…' : 'Sugerir mala'}</button>
+            <Acao icone="brilho" className={pecas.length ? '' : 'cheio'} disabled={indo || !completa} onClick={sugerir}>{indo ? 'Montando a mala…' : 'Sugerir mala'}</Acao>
             <button type="button" onClick={() => setSeletor(true)}>Escolher peças</button>
             {looks.length > 0 && <select id="v-look" aria-label="Adicionar um look" value="" onChange={(e) => { const l = looks.find((x) => x.id === e.target.value); if (l) definir([...new Set([...v.pecas, ...l.pecas])]); }}><option value="">Adicionar um look…</option>{looks.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select>}
           </div>
-          {!(v.destino.trim() && v.ida && v.volta) && <small>Para sugerir a mala, preencha destino, ida e volta.</small>}
+          {!completa && <small>Para sugerir a mala, preencha destino, ida e volta.</small>}
           {obs && <p className="nota">{obs}</p>}
           <ul className="lista">{pecas.map((p) => (
             <li key={p.id}>
               <label htmlFor={`m-${p.id}`}><input id={`m-${p.id}`} type="checkbox" checked={v.naMala.includes(p.id)} onChange={(e) => por({ naMala: e.target.checked ? [...v.naMala, p.id] : v.naMala.filter((x) => x !== p.id) })} />
-                <Miniatura p={p} /><span>{p.nome}{p.status.includes('Na lavanderia') && <small>Na lavanderia{p.lavanderiaAte && ` até ${dataBR(p.lavanderiaAte)}`}</small>}</span></label>
+                <Miniatura p={p} /><Nome p={p}>{p.status.includes('Na lavanderia') && <em>Na lavanderia{p.lavanderiaAte && ` até ${dataBR(p.lavanderiaAte)}`}</em>}</Nome></label>
               <button type="button" className="leve" aria-label={`Tirar ${p.nome} da mala`} onClick={() => definir(v.pecas.filter((x) => x !== p.id))}>Tirar</button>
             </li>
           ))}</ul>
-          {!pecas.length && <p className="nada">A mala está vazia.</p>}
+          {!pecas.length && <p className="nada">A mala está vazia. Peça uma sugestão ou escolha as peças.</p>}
         </section>
         <section>
           <h3>Checklist</h3>

@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { tomDe } from '@/lib/armario';
 import type { CamposPeca, Leitura, Opcoes, Passo, Peca } from '@/lib/tipos';
 import { USOS, impermeabiliza, usosDe } from '@/lib/uso';
-import { BotaoFoto, Confirmar, Folha, api, dataBR, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useUrl } from './ui';
+import { Icone } from './icones';
+import { Acao, BotaoFoto, Confirmar, Folha, api, dataBR, fotoDe, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useUrl } from './ui';
 
 const VAZIA: CamposPeca = {
   nome: '', dono: '', grupo: '', categoria: '', marca: '', tamanho: '', cores: [], tecido: [], estampa: [], estacoes: [], ocasioes: [], estilos: [],
@@ -20,21 +22,28 @@ const numero = (t: string) => {
   return s && isFinite(n) ? n : null;
 };
 
-function Varias({ id, rotulo, opcoes, valor, onMudar }: { id: string; rotulo: React.ReactNode; opcoes: readonly string[]; valor: string[]; onMudar: (v: string[]) => void }) {
+/** Poucas opções aparecem todas, para marcar com um toque. Muitas vão para uma lista, e só as escolhidas ficam à vista. */
+function Varias({ id, rotulo, opcoes, valor, onMudar, tons }: { id: string; rotulo: React.ReactNode; opcoes: readonly string[]; valor: string[]; onMudar: (v: string[]) => void; tons?: boolean }) {
+  const todas = [...new Set([...opcoes, ...valor])], poucas = todas.length <= 6;
+  const tom = (v: string) => tons && <i className="tom" style={{ background: tomDe(v) }} />;
   return (
-    <div className="campo inteiro">
-      <label htmlFor={id}>{rotulo}</label>
+    <div className="campo inteiro" role="group" aria-labelledby={`${id}-r`}>
+      <span id={`${id}-r`}>{rotulo}</span>
       <div className="chips quebra">
-        {valor.map((v) => <button type="button" key={v} aria-pressed="true" aria-label={`Tirar ${v}`} onClick={() => onMudar(valor.filter((x) => x !== v))}>{v} ×</button>)}
-        <select id={id} value="" onChange={(e) => e.target.value && onMudar([...valor, e.target.value])}>
-          <option value="">Adicionar…</option>{opcoes.filter((o) => !valor.includes(o)).map((o) => <option key={o}>{o}</option>)}
-        </select>
+        {poucas ? todas.map((v) => <button type="button" key={v} aria-pressed={valor.includes(v)} onClick={() => onMudar(valor.includes(v) ? valor.filter((x) => x !== v) : [...valor, v])}>{v}</button>) : <>
+          {valor.map((v) => <button type="button" key={v} aria-pressed="true" aria-label={`Tirar ${v}`} onClick={() => onMudar(valor.filter((x) => x !== v))}>{tom(v)}{v}<Icone nome="fechar" /></button>)}
+          <select id={id} aria-labelledby={`${id}-r`} value="" onChange={(e) => e.target.value && onMudar([...valor, e.target.value])}>
+            <option value="">{valor.length ? 'Adicionar…' : 'Escolher…'}</option>{opcoes.filter((o) => !valor.includes(o)).map((o) => <option key={o}>{o}</option>)}
+          </select>
+        </>}
       </div>
     </div>
   );
 }
+const Secao = ({ titulo, children }: { titulo: string; children: React.ReactNode }) => <section className="secao"><h3>{titulo}</h3><div className="campos">{children}</div></section>;
 
-export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFechar: () => void }) {
+/** `fotoNova`: a foto escolhida em "Trocar foto" na tela da peça, que já chega para tratar. */
+export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | null; fotoNova?: File; onFechar: () => void }) {
   const { dados, mudar, dono, donoDe, avisar } = useCloset();
   const inicial = useRef<CamposPeca>(peca
     ? { ...(Object.fromEntries(CHAVES.map((k) => [k, peca[k]])) as CamposPeca), dono: donoDe(peca), uso: usosDe(peca) }
@@ -101,7 +110,7 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
   }
   /** A foto em que a IA trabalha: a que acabou de entrar ou a que está guardada no Notion. */
   const fotoBase = async () => original
-    ?? (peca && fotoDaPeca(await api<Blob>(`${urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto')}&t=cheia`)));
+    ?? (peca && fotoDaPeca(await api<Blob>(urlFoto(peca, peca.original ?? peca.foto, 'cheia', peca.original ? 'original' : 'foto'))));
   async function novaFoto([f]: File[]) {
     setErro('');
     try {
@@ -109,6 +118,8 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
       setOriginal(b); tratar(b); ler(b, extras);
     } catch (e) { setErro(msg(e)); }
   }
+  const chegou = useRef(false);
+  useEffect(() => { if (fotoNova && !chegou.current) { chegou.current = true; novaFoto([fotoNova]); } });
   async function novosExtras(fs: File[]) {
     try {
       const todos = [...extras, ...(await Promise.all(fs.map((f) => prepararFoto(f, 1600, 0.82, 5e5))))].slice(0, 4);
@@ -154,8 +165,8 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
   }
 
   const uOriginal = useUrl(original), uTratada = useUrl(tratada);
-  const origAtual = uOriginal || (peca ? urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto') : '');
-  const mostra = verOriginal ? origAtual : uTratada || uOriginal || (peca ? urlFoto(peca, peca.foto ?? peca.original, false, peca.foto ? 'foto' : 'original') : '');
+  const origAtual = uOriginal || (peca ? urlFoto(peca, peca.original ?? peca.foto, '', peca.original ? 'original' : 'foto') : '');
+  const mostra = verOriginal ? origAtual : uTratada || uOriginal || (peca ? fotoDe(peca, '') : '');
   const podeComparar = !!origAtual && (!!tratada || (!original && !!peca?.original));
   const op: Opcoes = dados.opcoes;
   const R = ({ k, t }: { k: string; t: string }) => <>{t}{estimados.includes(k) && <em> estimado, confira</em>}</>;
@@ -173,66 +184,76 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
     </label>
   );
   const varias = (k: 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'uso', t: string, ops: readonly string[]) =>
-    <Varias id={`p-${k}`} rotulo={R({ k, t })} opcoes={ops} valor={c[k]} onMudar={(v) => por(k, v)} />;
+    <Varias id={`p-${k}`} rotulo={R({ k, t })} opcoes={ops} valor={c[k]} tons={k === 'cores'} onMudar={(v) => por(k, v)} />;
 
   return (
-    <Folha titulo={peca ? peca.nome : 'Registrar peça'} larga onFechar={onFechar} rodape={<>
+    <Folha titulo={peca ? 'Editar peça' : 'Registrar peça'} forma="larga" onFechar={onFechar} rodape={<>
       {peca && <Confirmar certeza="Apagar mesmo?" disabled={salvando} onSim={apagar}>Apagar</Confirmar>}
-      {peca && <a href={peca.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>}
       <button type="button" className="cheio" disabled={salvando || (!peca && !original) || (!!etapa && !verOriginal)} onClick={salvar}>
         {salvando ? 'Salvando…' : etapa && !verOriginal ? 'Tratando a foto…' : 'Salvar'}
       </button>
     </>}>
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <div className="ficha">
+      <div className="ficha form">
         <div className="lado">
-          <div className="foto" aria-busy={!!etapa}>
+          <div className={`foto ${mostra ? '' : 'sem'}`} aria-busy={!!etapa}>
             {mostra ? <img src={mostra} alt="Foto da peça" /> : <p>Tire uma foto da peça. Pode estar amassada: o app alisa, troca o fundo e deixa em alta definição.</p>}
             {etapa && <span className="tratando" role="status">{etapa}</span>}
           </div>
           {etapa && <small>Pode levar uns 2 minutos. Deixe o app aberto e vá conferindo os campos.</small>}
+          {(podeComparar || etapa) && <div className="chips dois" role="group" aria-label="Qual foto mostrar"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
           {tratada && !etapa && <small>{nota || 'A IA refaz a imagem. Compare logo, estampa e cor com a original.'}{original && ' Para salvar sem o tratamento, deixe marcada a foto original.'}</small>}
           {erroFoto && <p className="erro" role="alert">{erroFoto}</p>}
-          {(podeComparar || etapa) && <div className="chips quebra"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
-          <div className="linha">
-            <BotaoFoto id="p-foto" className={mostra ? '' : 'cheio'} disabled={salvando} onFotos={novaFoto}>{mostra ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>
-            {mostra && !etapa && <button type="button" onClick={tratarExistente}>{tratada ? 'Tratar de novo' : 'Tratar foto'}</button>}
-            {mostra && !lendo && <button type="button" onClick={preencher}>Preencher campos</button>}
+          <div className="par">
+            <BotaoFoto id="p-foto" className={mostra ? '' : 'cheio'} disabled={salvando} onFotos={novaFoto}><Icone nome="camera" />{mostra ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>
+            {mostra && !etapa && <Acao icone="brilho" onClick={tratarExistente}>{tratada ? 'Tratar de novo' : 'Tratar foto'}</Acao>}
           </div>
-          {mostra && <>
-            <BotaoFoto id="p-extra" varias disabled={salvando || extras.length >= 4} onFotos={novosExtras}>Ler etiqueta ou nota fiscal</BotaoFoto>
+          {mostra && <div className="sozinho">
+            <h3>Preenchimento automático</h3>
+            <div className="par">
+              {!lendo && <button type="button" onClick={preencher}>Preencher campos</button>}
+              <BotaoFoto id="p-extra" varias disabled={salvando || extras.length >= 4} onFotos={novosExtras}>Ler etiqueta ou nota fiscal</BotaoFoto>
+            </div>
             <small>{extras.length ? `${extras.length} ${extras.length === 1 ? 'foto lida' : 'fotos lidas'} além da peça.` : 'Com a etiqueta e a nota, o app preenche tamanho, tecido, loja, preço e data.'}</small>
-          </>}
+          </div>}
         </div>
-        <fieldset disabled={salvando} className="campos">
-          {lendo && <p className="lendo inteiro" role="status">Lendo a peça e preenchendo os campos…</p>}
-          {escolha('dono', 'De quem é', dados.pessoas.map((p) => p.nome))}
-          {escolha('categoria', 'Tipo', op.categoria)}
-          {escolha('grupo', 'Grupo', op.grupo)}
-          {texto('tamanho', 'Tamanho')}
-          {texto('marca', 'Marca', op.marca)}
-          {texto('loja', 'Onde comprei', [...new Set(dados.pecas.map((p) => p.loja).filter(Boolean))])}
-          <label className="campo" htmlFor="p-preco"><span><R k="preco" t="Quanto paguei (R$)" /></span><input id="p-preco" inputMode="decimal" value={precoTxt} onChange={(e) => { tocados.current.add('preco'); setPrecoTxt(e.target.value); }} /></label>
-          <label className="campo" htmlFor="p-data"><span><R k="dataCompra" t="Data da compra" /></span><input id="p-data" type="date" value={c.dataCompra} onChange={(e) => por('dataCompra', e.target.value)} /></label>
-          {impermeabiliza(c) && (
-            <div className="campo inteiro imper">
+        <fieldset disabled={salvando} className="secoes">
+          {lendo && <p className="lendo" role="status">Lendo a peça e preenchendo os campos…</p>}
+          <Secao titulo="A peça">
+            {escolha('categoria', 'Tipo', op.categoria)}
+            {texto('marca', 'Marca', op.marca)}
+            {texto('tamanho', 'Tamanho')}
+            {escolha('dono', 'De quem é', dados.pessoas.map((p) => p.nome))}
+            {varias('cores', 'Cores', op.cores)}
+            {varias('uso', 'Uso', USOS)}
+          </Secao>
+          {impermeabiliza(c) && <Secao titulo="Impermeabilização">
+            <div className="campo inteiro">
               <label htmlFor="p-imper">Impermeabilizado em{c.impermeabilizado && <em> {haQuanto(c.impermeabilizado)}</em>}</label>
               <div className="linha"><input id="p-imper" type="date" value={c.impermeabilizado} onChange={(e) => por('impermeabilizado', e.target.value)} /><button type="button" onClick={() => por('impermeabilizado', hojeISO())}>Feito hoje</button></div>
             </div>
-          )}
-          {varias('uso', 'Uso', USOS)}
-          {varias('cores', 'Cores', op.cores)}
-          {varias('tecido', 'Tecido ou material', op.tecido)}
-          {varias('estacoes', 'Estações', op.estacoes)}
-          {varias('ocasioes', 'Ocasiões', op.ocasioes)}
-          {varias('estampa', 'Estampa', op.estampa)}
-          {varias('estilos', 'Estilo', op.estilos)}
-          {escolha('manga', 'Manga', op.manga)}
-          {escolha('caimento', 'Caimento', op.caimento)}
-          {texto('nome', 'Nome')}
-          {texto('codigo', 'Código do produto')}
-          <label className="campo inteiro" htmlFor="p-notas"><span>Notas</span><textarea id="p-notas" rows={3} value={c.notas} onChange={(e) => por('notas', e.target.value)} /></label>
-          {peca?.status.includes('Na lavanderia') && <p className="inteiro">Está na lavanderia{peca.lavanderiaAte && `, com volta prevista para ${dataBR(peca.lavanderiaAte)}`}.</p>}
+          </Secao>}
+          <Secao titulo="Quando usar">
+            {varias('estacoes', 'Estações', op.estacoes)}
+            {varias('ocasioes', 'Ocasiões', op.ocasioes)}
+          </Secao>
+          <Secao titulo="Compra">
+            {texto('loja', 'Onde comprei', [...new Set(dados.pecas.map((p) => p.loja).filter(Boolean))])}
+            <label className="campo" htmlFor="p-preco"><span><R k="preco" t="Quanto paguei (R$)" /></span><input id="p-preco" inputMode="decimal" value={precoTxt} onChange={(e) => { tocados.current.add('preco'); setPrecoTxt(e.target.value); }} /></label>
+            <label className="campo" htmlFor="p-data"><span><R k="dataCompra" t="Data da compra" /></span><input id="p-data" type="date" value={c.dataCompra} onChange={(e) => por('dataCompra', e.target.value)} /></label>
+            {texto('codigo', 'Código do produto')}
+          </Secao>
+          <Secao titulo="Detalhes">
+            {varias('tecido', 'Tecido ou material', op.tecido)}
+            {varias('estampa', 'Estampa', op.estampa)}
+            {varias('estilos', 'Estilo', op.estilos)}
+            {escolha('manga', 'Manga', op.manga)}
+            {escolha('caimento', 'Caimento', op.caimento)}
+            {escolha('grupo', 'Grupo', op.grupo)}
+            {texto('nome', 'Nome')}
+            <label className="campo inteiro" htmlFor="p-notas"><span>Notas</span><textarea id="p-notas" rows={3} value={c.notas} onChange={(e) => por('notas', e.target.value)} /></label>
+          </Secao>
+          {peca?.status.includes('Na lavanderia') && <p className="nota">Está na lavanderia{peca.lavanderiaAte && `, com volta prevista para ${dataBR(peca.lavanderiaAte)}`}.</p>}
         </fieldset>
       </div>
     </Folha>

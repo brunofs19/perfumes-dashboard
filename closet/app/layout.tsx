@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Closet', statusBarStyle: 'default' },
   icons: { icon: '/icone-192.png', apple: '/icone-180.png' },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#4b1524' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#e9e5df' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <html lang="pt-BR" className={`${titulo.variable} ${corpo.variable}`}><body>{children}</body></html>;

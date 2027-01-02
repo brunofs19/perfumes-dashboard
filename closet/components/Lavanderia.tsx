@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import type { Identificada, Peca, Remessa } from '@/lib/tipos';
-import { BotaoFoto, Confirmar, Folha, Miniatura, Seletor, api, dataBR, hojeISO, msg, prepararFoto, useCloset } from './ui';
+import { Icone } from './icones';
+import { Acao, BotaoFoto, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, prepararFoto, useCloset } from './ui';
 
 type Resposta = { remessa: Remessa; pecas: Peca[] };
 const useAplicar = () => {
@@ -24,22 +25,28 @@ export default function Lavanderia() {
   const r = dados.remessas.find((x) => x.id === aberta);
   if (r) return <Detalhe key={r.id} r={r} onFechar={() => setAberta('')} />;
   const cartao = (x: Remessa) => {
-    const falta = x.pecas.length - x.devolvidas.length, atrasada = x.situacao !== 'Devolvida' && !!x.previsao && x.previsao < hojeISO();
+    const total = x.pecas.length + x.avulsas.length, falta = x.pecas.length - x.devolvidas.length, fim = x.situacao === 'Devolvida';
+    const atrasada = !fim && !!x.previsao && x.previsao < hojeISO();
     return (
       <button type="button" key={x.id} className="pasta" onClick={() => setAberta(x.id)}>
-        <h3>{x.nome}</h3><p>{x.pecas.length + x.avulsas.length} peças · enviada em {dataBR(x.enviado)}</p>
-        <small>{x.situacao === 'Devolvida' ? (falta ? `Encerrada com ${falta} sem voltar` : 'Tudo voltou') : `${falta} para voltar${x.previsao ? ` · prevista ${dataBR(x.previsao)}` : ''}`} · {x.temNota ? 'nota conferida' : 'sem nota'}</small>
+        <Tira pecas={x.pecas.map((id) => dados.pecas.find((p) => p.id === id))} />
+        <h3>{x.nome}</h3>
+        <span>{fim ? (falta ? `Encerrada com ${falta} sem voltar` : 'Tudo voltou') : falta ? `${falta === 1 ? 'Falta' : 'Faltam'} ${falta} de ${total} ${total === 1 ? 'peça' : 'peças'}` : 'Tudo voltou, falta encerrar'}</span>
+        <small>{x.previsao && !fim ? `Volta prevista para ${dataBR(x.previsao)}. ` : `Enviada em ${dataBR(x.enviado)}. `}{x.temNota ? 'Nota conferida.' : 'Sem nota.'}</small>
         {atrasada && <b className="selo fixo">Atrasada</b>}
       </button>
     );
   };
+  const enviar = <Acao icone="camera" className="cheio" onClick={() => setNova(true)}>Enviar roupas</Acao>;
+  const nada = !abertas.length && !soltas.length;
   return (
     <>
-      <div className="filtros"><p className="cresce">Fotografe as roupas antes de enviar. O app reconhece cada peça e marca como na lavanderia.</p><button type="button" className="cheio" onClick={() => setNova(true)}>Enviar roupas</button></div>
-      {abertas.length > 0 ? <div className="pastas">{abertas.map(cartao)}</div> : !soltas.length && <div className="vazio"><p>Nada na lavanderia agora.</p></div>}
+      <div className="barra"><h2>Lavanderia</h2>{!nada && enviar}</div>
+      {nada && <Vazio titulo="Nada na lavanderia" texto="Antes de enviar, fotografe as roupas. O app reconhece cada peça e marca como na lavanderia.">{enviar}</Vazio>}
+      {abertas.length > 0 && <div className="pastas">{abertas.map(cartao)}</div>}
       {soltas.length > 0 && <section><h2>Marcadas fora de uma remessa</h2><ul className="lista">{soltas.map((p) => (
-        <li key={p.id}><div className="item"><Miniatura p={p} /><span>{p.nome}{p.lavanderiaAte && <small>Prevista {dataBR(p.lavanderiaAte)}</small>}</span></div>
-          <button type="button" disabled={!!indo} onClick={async () => { setIndo(p.id); try { aplicar(await api('/api/lavanderia/voltou', { json: { pecas: [p.id] } })); } catch (e) { avisar(msg(e)); } setIndo(''); }}>{indo === p.id ? 'Salvando…' : 'Voltou'}</button></li>
+        <li key={p.id}><div className="item"><Miniatura p={p} /><Nome p={p}>{p.lavanderiaAte && <small>Volta prevista para {dataBR(p.lavanderiaAte)}</small>}</Nome></div>
+          <button type="button" disabled={!!indo} aria-label={`${p.nome} voltou`} onClick={async () => { setIndo(p.id); try { aplicar(await api('/api/lavanderia/voltou', { json: { pecas: [p.id] } })); } catch (e) { avisar(msg(e)); } setIndo(''); }}>{indo === p.id ? 'Salvando…' : 'Voltou'}</button></li>
       ))}</ul></section>}
       {fechadas.length > 0 && <section><h2>Devolvidas</h2><div className="pastas">{fechadas.map(cartao)}</div></section>}
       {nova && <Nova onFechar={() => setNova(false)} onPronta={(x) => { aplicar(x); setNova(false); setAberta(x.remessa.id); avisar('Peças marcadas como na lavanderia.'); }} />}
@@ -93,10 +100,10 @@ function Nova({ onFechar, onPronta }: { onFechar: () => void; onPronta: (r: Resp
     } catch (e) { setErro(msg(e)); setIndo(''); }
   }
   return (
-    <Folha titulo="Enviar para a lavanderia" larga onFechar={onFechar} rodape={<button type="button" className="cheio" disabled={!!indo || !(ids.length + avulsas.length)} onClick={salvar}>{indo === 'salvar' ? 'Marcando as peças…' : `Marcar ${ids.length + avulsas.length} na lavanderia`}</button>}>
+    <Folha titulo="Enviar para a lavanderia" forma="larga" onFechar={onFechar} rodape={<button type="button" className="cheio" disabled={!!indo || !(ids.length + avulsas.length)} onClick={salvar}>{indo === 'salvar' ? 'Marcando as peças…' : `Marcar ${ids.length + avulsas.length} na lavanderia`}</button>}>
       <p>Espalhe as roupas para que todas apareçam. Uma foto pode ter várias peças.</p>
       <div className="linha">
-        <BotaoFoto id="lav-foto" varias className={fotos.length ? '' : 'cheio'} disabled={!!indo} onFotos={ler}>{fotos.length ? 'Mais fotos' : 'Fotografar roupas'}</BotaoFoto>
+        <BotaoFoto id="lav-foto" varias className={fotos.length ? '' : 'cheio'} disabled={!!indo} onFotos={ler}><Icone nome="camera" />{fotos.length ? 'Mais fotos' : 'Fotografar roupas'}</BotaoFoto>
         <button type="button" disabled={!!indo} onClick={() => setSeletor(true)}>Adicionar à mão</button>
         <label htmlFor="lav-prev">Previsão de volta<input id="lav-prev" type="date" min={hojeISO()} value={previsao} onChange={(e) => setPrevisao(e.target.value)} /></label>
       </div>
@@ -107,7 +114,7 @@ function Nova({ onFechar, onPronta }: { onFechar: () => void; onPronta: (r: Resp
           <p><b>{l.descricao}</b>{l.certeza !== 'alta' && l.escolha !== AVULSA && l.escolha !== FORA && <em> confira</em>}</p>
           <div className="opcoes" role="group" aria-label={l.descricao}>
             {l.candidatos.map((id) => { const p = dados.pecas.find((x) => x.id === id); return p && (
-              <button type="button" className="peca" key={id} aria-pressed={l.escolha === id} disabled={l.escolha !== id && ids.includes(id)} onClick={() => por(l.chave, id)}><Miniatura p={p} /><span className="nome">{p.nome}</span></button>
+              <button type="button" className="peca" key={id} aria-pressed={l.escolha === id} disabled={l.escolha !== id && ids.includes(id)} onClick={() => por(l.chave, id)}><Miniatura p={p} /><Nome p={p} /></button>
             ); })}
             <div className="chips quebra"><button type="button" aria-pressed={l.escolha === AVULSA} onClick={() => por(l.chave, AVULSA)}>Não cadastrada</button><button type="button" aria-pressed={l.escolha === FORA} onClick={() => por(l.chave, FORA)}>Não enviar</button></div>
           </div>
@@ -134,15 +141,15 @@ function Detalhe({ r, onFechar }: { r: Remessa; onFechar: () => void }) {
   const fechada = r.situacao === 'Devolvida';
   return (
     <div className="mala">
-      <div className="filtros"><button type="button" className="leve" onClick={onFechar}>Voltar</button><h2 className="cresce">{r.nome}</h2><a href={r.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a></div>
-      <p>Enviada em {dataBR(r.enviado)}{r.previsao && `, prevista para ${dataBR(r.previsao)}`}. {fechada ? 'Remessa encerrada.' : ''}</p>
+      <div className="barra"><Acao icone="voltar" className="leve" onClick={onFechar}>Voltar</Acao><a href={r.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a></div>
+      <div className="resumo"><h2>{r.nome}</h2><p>Enviada em {dataBR(r.enviado)}{r.previsao && `, volta prevista para ${dataBR(r.previsao)}`}.{fechada && ' Remessa encerrada.'}</p></div>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="duas">
         <section>
           <h3>O que voltou</h3>
           <ul className="lista">
             {r.pecas.map((id) => { const p = dados.pecas.find((x) => x.id === id); return (
-              <li key={id}><label htmlFor={`d-${id}`}><input id={`d-${id}`} type="checkbox" disabled={!!indo} checked={r.devolvidas.includes(id)} onChange={(e) => fazer(id, () => marcar(e.target.checked ? [...r.devolvidas, id] : r.devolvidas.filter((x) => x !== id)))} />{p ? <><Miniatura p={p} /><span>{p.nome}{indo === id && <small>Salvando…</small>}</span></> : <span>Peça apagada do closet</span>}</label></li>
+              <li key={id}><label htmlFor={`d-${id}`}><input id={`d-${id}`} type="checkbox" disabled={!!indo} checked={r.devolvidas.includes(id)} onChange={(e) => fazer(id, () => marcar(e.target.checked ? [...r.devolvidas, id] : r.devolvidas.filter((x) => x !== id)))} />{p ? <><Miniatura p={p} /><Nome p={p}>{indo === id && <small>Salvando…</small>}</Nome></> : <span>Peça apagada do closet</span>}</label></li>
             ); })}
             {r.avulsas.map((a, n) => <li key={`${a}-${n}`}><div className="item"><span>{a}<small>Não cadastrada</small></span></div></li>)}
           </ul>
@@ -158,7 +165,7 @@ function Detalhe({ r, onFechar }: { r: Remessa; onFechar: () => void }) {
           <BotaoFoto id="lav-nota" className={r.temNota ? '' : 'cheio'} disabled={!!indo} onFotos={([f]) => fazer('nota', async () => {
             const form = new FormData(); form.append('nota', await prepararFoto(f, 2400, 0.88), 'nota.jpg');
             return api(`/api/lavanderia/${r.id}/nota`, { form });
-          }).then((ok) => ok && avisar('Nota conferida.'))}>{indo === 'nota' ? 'Comparando…' : r.temNota ? 'Enviar outra nota' : 'Conferir nota'}</BotaoFoto>
+          }).then((ok) => ok && avisar('Nota conferida.'))}><Icone nome="camera" />{indo === 'nota' ? 'Comparando…' : r.temNota ? 'Enviar outra nota' : 'Conferir nota'}</BotaoFoto>
         </section>
       </div>
     </div>

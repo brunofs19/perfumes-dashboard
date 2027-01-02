@@ -1,6 +1,9 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { curto } from '@/lib/armario';
+import type { Lugar } from '@/lib/recorte';
 import type { Dados, Links, Peca } from '@/lib/tipos';
+import { Icone, type NomeIcone } from './icones';
 
 export type Ctx = {
   dados: Dados;
@@ -9,6 +12,9 @@ export type Ctx = {
   donoDe: (x: { dono: string }) => string;
   avisar: (t: string) => void;
   recarregar: () => void;
+  registrar: () => void; // abre o registro de peça em qualquer tela
+  montarCom: (p: Peca) => void; // vai para Looks já com esta peça no quadro
+  verAvatares: () => void;
 };
 export const Contexto = createContext<Ctx>(null!);
 export const useCloset = () => useContext(Contexto);
@@ -49,15 +55,18 @@ export async function* passos<T>(url: string, form: FormData): AsyncGenerator<T>
 }
 export const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado.');
 
-export const urlFoto = (x: { id: string; links: Links }, versao: string | null, mini = true, qual: keyof Links = 'foto') =>
-  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${mini ? '&t=mini' : ''}${x.links[qual] ? `&u=${encodeURIComponent(x.links[qual])}` : ''}` : '';
+/** Como a foto vem do servidor: `recorte` é a peça sem fundo; os lugares do armário já trazem sombra e luz; vazio é a foto grande. */
+export type Forma = 'mini' | 'recorte' | 'cheia' | '' | Lugar;
+export const urlFoto = (x: { id: string; links: Links }, versao: string | null, t: Forma = 'mini', qual: keyof Links = 'foto') =>
+  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${t && `&t=${t}`}${x.links[qual] ? `&u=${encodeURIComponent(x.links[qual])}` : ''}` : '';
+export const fotoDe = (p: Peca, t: Forma = 'recorte') => urlFoto(p, p.foto ?? p.original, t, p.foto ? 'foto' : 'original');
 
 /** Foto que tenta de novo se a rede falhar e avisa quando não dá. */
-export function Foto({ src, alt, aviso = true, ...resto }: { src: string; alt: string; aviso?: boolean; style?: CSSProperties }) {
+export function Foto({ src, alt, aviso = true, ...resto }: { src: string; alt: string; aviso?: boolean; style?: CSSProperties; onLoad?: () => void }) {
   const [n, setN] = useState(0);
   useEffect(() => setN(0), [src]);
   if (n >= 3) return aviso ? <i>A foto não carregou</i> : null;
-  return <img key={n} src={n ? `${src}&n=${n}` : src} alt={alt} loading="lazy" draggable={false} {...resto} onError={() => setTimeout(() => setN((x) => x + 1), 1500 * (n + 1))} />;
+  return <img key={n} src={n ? `${src}&n=${n}` : src} alt={alt} loading="lazy" decoding="async" draggable={false} {...resto} onError={() => setTimeout(() => setN((x) => x + 1), 1500 * (n + 1))} />;
 }
 
 /** Reduz a foto no aparelho antes de enviar: sobe mais rápido e cabe no limite do servidor. Se passar de `max` bytes, diminui mais. */
@@ -101,14 +110,14 @@ export function BotaoFoto({ id, children, onFotos, varias, className = '', disab
   );
 }
 
-export function Folha({ titulo, onFechar, children, rodape, larga }: {
-  titulo: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; larga?: boolean;
+export function Folha({ titulo, sub, onFechar, children, rodape, forma = '' }: {
+  titulo: string; sub?: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; forma?: '' | 'larga' | 'baixa';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className={larga ? 'folha larga' : 'folha'} aria-label={titulo} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onFechar(); } }}>
-      <header><h2>{titulo}</h2><button type="button" className="leve" onClick={onFechar}>Fechar</button></header>
+    <dialog ref={ref} className={`folha ${forma}`} aria-label={titulo} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onFechar(); } }}>
+      <header><h2>{titulo}{sub && <small>{sub}</small>}</h2><button type="button" className="leve" onClick={onFechar}><Icone nome="fechar" />Fechar</button></header>
       <div className="miolo">{children}</div>
       {rodape && <footer>{rodape}</footer>}
     </dialog>
@@ -125,11 +134,34 @@ export function Confirmar({ children, certeza, onSim, disabled }: { children: Re
 export function Miniatura({ p, children }: { p: Peca; children?: ReactNode }) {
   return (
     <span className="mini">
-      {p.foto || p.original ? <Foto src={urlFoto(p, p.foto ?? p.original, true, p.foto ? 'foto' : 'original')} alt={p.nome} /> : <i>{p.categoria || 'Sem foto'}</i>}
+      {p.foto || p.original ? <Foto src={fotoDe(p)} alt={p.nome} /> : <i>{p.categoria || 'Sem foto'}</i>}
       {children}
     </span>
   );
 }
+
+/**
+ * O app dá às peças nomes como "TOD'S · Sapatos Sociais · Bege". Na tela, a marca vai em destaque e o resto embaixo.
+ * Nome escrito à mão aparece como a pessoa escreveu.
+ */
+export function rotulo(p: Peca) {
+  const montado = !p.nome || p.nome.includes(' · ') || p.nome === 'Peça sem nome';
+  const tipo = curto(p.categoria), titulo = montado ? p.marca || tipo || 'Peça sem nome' : p.nome;
+  return { titulo, tipo: titulo === tipo ? '' : tipo, resto: [titulo !== p.marca && p.marca, titulo !== tipo && tipo, p.cores[0], p.tamanho && `tam. ${p.tamanho}`].filter(Boolean).join(', ') };
+}
+export function Nome({ p, children }: { p: Peca; children?: ReactNode }) {
+  const r = rotulo(p);
+  return <span className="nome"><b>{r.titulo}</b>{r.resto && <small>{r.resto}</small>}{children}</span>;
+}
+/** As primeiras peças de uma pasta, lado a lado, para reconhecer de relance. */
+export function Tira({ pecas }: { pecas: (Peca | undefined)[] }) {
+  const ps = pecas.filter((p): p is Peca => !!p && !!(p.foto || p.original)), cabem = ps.length > 5 ? 4 : 5;
+  return <span className="tira" aria-hidden="true">{ps.slice(0, cabem).map((p) => <Foto key={p.id} src={fotoDe(p)} alt="" aviso={false} />)}{ps.length > cabem && <b>+{ps.length - cabem}</b>}</span>;
+}
+export const Vazio = ({ titulo, texto, children }: { titulo: string; texto?: string; children?: ReactNode }) =>
+  <div className="vazio"><span className="solto" aria-hidden="true" /><h2>{titulo}</h2>{texto && <p>{texto}</p>}{children}</div>;
+export const Acao = ({ icone, children, className = '', ...resto }: { icone: NomeIcone; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) =>
+  <button type="button" className={className} {...resto}><Icone nome={icone} />{children}</button>;
 
 export function Chips({ nome, opcoes, valor, onMudar, vazio }: {
   nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string;
@@ -172,13 +204,13 @@ export function Seletor({ titulo, pecas, marcadas, onFechar, onPronto }: {
   const grupos = [...new Set(pecas.map((p) => p.grupo).filter(Boolean))];
   const vis = pecas.filter((p) => (!grupo || p.grupo === grupo) && acha(p, busca));
   return (
-    <Folha titulo={titulo} larga onFechar={onFechar} rodape={<button type="button" className="cheio" onClick={() => onPronto([...sel])}>Confirmar {sel.size} {sel.size === 1 ? 'peça' : 'peças'}</button>}>
+    <Folha titulo={titulo} forma="larga" onFechar={onFechar} rodape={<button type="button" className="cheio" onClick={() => onPronto([...sel])}>Confirmar {sel.size} {sel.size === 1 ? 'peça' : 'peças'}</button>}>
       <input id="seletor-busca" type="search" placeholder="Buscar peça" aria-label="Buscar peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
       <Chips nome="Grupo" opcoes={grupos} valor={grupo} onMudar={setGrupo} vazio="Tudo" />
       <div className="grade pequena">
         {vis.map((p) => (
           <button type="button" key={p.id} className="peca" aria-pressed={sel.has(p.id)} onClick={() => setSel((s) => { const n = new Set(s); if (!n.delete(p.id)) n.add(p.id); return n; })}>
-            <Miniatura p={p}>{sel.has(p.id) && <b className="selo">Escolhida</b>}</Miniatura><span className="nome">{p.nome}</span>
+            <Miniatura p={p}>{sel.has(p.id) && <b className="selo">Escolhida</b>}</Miniatura><Nome p={p} />
           </button>
         ))}
       </div>
