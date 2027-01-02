@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Client } from '@notionhq/client';
 import { COLUNAS, EXTRAS } from './campos';
+import { usoAtual } from './uso';
 import type { Contagem, Links, Look, Opcoes, Peca, Pessoa, Posicao, Remessa, Viagem } from './tipos';
 
 export const notion = new Client({
@@ -55,7 +56,7 @@ export function lerPeca(pg: any): Peca {
   return {
     links: guardarLinks(pg.id, foto, original), id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), grupo: sel(p['Grupo']), categoria: sel(p['Categoria']),
     marca: sel(p['Marca']), tamanho: txt(p['Tamanho']), cores: multi(p['Cores']), tecido: multi(p['Tecido']),
-    estampa: multi(p['Estampa']), estacoes: multi(p['Estações']), ocasioes: multi(p['Ocasiões']), estilos: multi(p['Estilos']),
+    estampa: multi(p['Estampa']), estacoes: multi(p['Estações']), estilos: multi(p['Estilos']),
     uso: multi(p['Uso']), subtipos: multi(p['Subtipos']), manga: sel(p['Manga']), caimento: sel(p['Caimento']), loja: txt(p['Loja']), preco: p['Preço']?.number ?? null,
     dataCompra: p['Data de compra']?.date?.start?.slice(0, 10) ?? '', impermeabilizado: p['Impermeabilizado em']?.date?.start?.slice(0, 10) ?? '', codigo: txt(p['Código do produto']), notas: txt(p['Notas']),
     usos: p['Usos']?.number ?? 0, ultimoUso: p['Último uso']?.date?.start?.slice(0, 10) ?? '', status: multi(p['Status']), lavanderiaAte: p['Lavanderia até']?.date?.start?.slice(0, 10) ?? '', foto: versao(foto), original: versao(original), notionUrl: pg.url,
@@ -82,7 +83,7 @@ export async function lerLook(pg: any): Promise<Look> {
   let montagem: Posicao[] = [];
   try { montagem = JSON.parse(txt(p['Montagem']) || '[]').map(([x, y, l]: number[]) => ({ x, y, l })); } catch { /* texto editado à mão: o app reposiciona */ }
   return {
-    links: guardarLinks(pg.id, foto, null), id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), pecas: await relacao(pg, 'Peças'), uso: sel(p['Uso']),
+    links: guardarLinks(pg.id, foto, null), id: pg.id, nome: txt(p['Nome']), dono: sel(p['Dono']), pecas: await relacao(pg, 'Peças'), uso: usoAtual(sel(p['Uso'])),
     montagem, foto: versao(foto), notionUrl: pg.url,
   };
 }
@@ -132,7 +133,7 @@ export async function lerOpcoes(): Promise<Opcoes> {
   };
   return {
     grupo: de('grupo'), categoria: de('categoria'), marca: de('marca'), cores: de('cores'), tecido: de('tecido'),
-    estampa: de('estampa'), estacoes: de('estacoes'), ocasioes: de('ocasioes'), estilos: de('estilos'),
+    estampa: de('estampa'), estacoes: de('estacoes'), estilos: de('estilos'),
     manga: de('manga'), caimento: de('caimento'),
   };
 }

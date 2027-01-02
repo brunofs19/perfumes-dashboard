@@ -14,7 +14,6 @@ export const COLUNAS: Record<keyof CamposPeca, { coluna: string; tipo: Tipo }> =
   tecido: { coluna: 'Tecido', tipo: 'multi_select' },
   estampa: { coluna: 'Estampa', tipo: 'multi_select' },
   estacoes: { coluna: 'Estações', tipo: 'multi_select' },
-  ocasioes: { coluna: 'Ocasiões', tipo: 'multi_select' },
   estilos: { coluna: 'Estilos', tipo: 'multi_select' },
   uso: { coluna: 'Uso', tipo: 'multi_select' },
   manga: { coluna: 'Manga', tipo: 'select' },
