@@ -16,7 +16,7 @@ button:disabled, .botao[aria-disabled=true] { opacity: .5; cursor: default; }
 .leve { border-color: transparent; padding-inline: 10px; } .perigo { background: #a31d1d; border-color: #a31d1d; color: #fff; } button.perigo:hover:not(:disabled) { background: #861616; }
 input, select, textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--linha); background: var(--papel); }
 select { width: auto; max-width: 100%; } input[type=checkbox] { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--vinho); }
-input[type=date] { min-width: 150px; }
+input[type=date] { min-width: 150px; -webkit-appearance: none; appearance: none; } ::-webkit-date-and-time-value { text-align: left; }
 .oculto { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; } .botao { position: relative; } .botao:focus-within { outline: 3px solid var(--vinho2); outline-offset: 2px; }
 .topo { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; padding: calc(10px + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 10px max(24px, env(safe-area-inset-left)); background: var(--vinho); color: #fff; }
 .topo h1 { font-size: 1.75rem; } .topo nav { display: flex; flex: 1; gap: 4px; }
