@@ -41,21 +41,23 @@ export function jeitoDe(p: Pick<Peca, 'categoria' | 'grupo'>): Jeito {
 const ALTURAS = [66, 94, 112, 130];
 export const alturaDoVao = (js: Jeito[]) => { const a = Math.max(0, ...js.map((j) => j.alto)); return ALTURAS.find((h) => h >= a) ?? 130; };
 
-/** Tom de cada cor da tabela, na ordem do varão: do claro ao escuro, passando pelas cores. */
+/** Tom de cada cor da tabela, na ordem do varão: do claro ao escuro, passando pelas cores. Vale a primeira linha que servir. */
 const CORES: [RegExp, string][] = [
   [/branc/i, '#ffffff'], [/off|creme|marfim|gelo/i, '#f3ecdd'], [/bege|areia|nude/i, '#d9c3a3'], [/c[áa]qui/i, '#b59f78'],
-  [/camelo|caramelo|castanho/i, '#b07a45'], [/marrom|caf[ée]|chocolate/i, '#5c3a24'], [/terracota|ferrugem/i, '#a9512f'], [/laranja|coral|salm/i, '#e07a45'],
-  [/amarel|mostarda/i, '#e2b93b'], [/dourad|ouro/i, '#c59d45'], [/menta|verde.*(clar|[áa]gua)/i, '#a9cdb0'], [/azeitona|oliva|militar/i, '#6b6a3a'], [/verde/i, '#3d7a4e'],
-  [/turquesa|ciano/i, '#2ba6a6'], [/azul.*clar|celeste/i, '#a8c6e6'], [/marinho|azul.*escur/i, '#1d2a4a'], [/azul/i, '#3566a8'],
-  [/lil|lavanda/i, '#b9a4d3'], [/rox|violeta/i, '#6b4a8c'], [/rosa|pink/i, '#e2a1b0'], [/borgonha|vinho|bord/i, '#6a1b2d'], [/vermelh/i, '#b3262b'],
-  [/cinza.*escur|grafite|chumbo/i, '#55565a'], [/cinza|prat/i, '#a6a8ab'], [/pret/i, '#17171a'],
+  [/camelo|caramelo|castanho(?!.*escur)/i, '#b07a45'], [/marrom(?!.*escur)/i, '#70462b'], [/marrom|castanho|caf[ée]|chocolate/i, '#40261a'],
+  [/terracota|ferrugem/i, '#a9512f'], [/coral|salm/i, '#f4897b'], [/laranja/i, '#ec7a26'], [/amarel|mostarda/i, '#f0c93a'], [/dourad|ouro/i, 'linear-gradient(135deg, #f6e3a4, #b9892f 60%, #e6c777)'],
+  [/menta|verde.*(clar|[áa]gua)/i, '#a9d3b0'], [/azeitona|militar|oliva(?!.*escur)/i, '#7d7b3c'], [/oliva/i, '#474623'], [/verde(?!.*azul)/i, '#35794a'], [/verde|petr[óo]leo/i, '#17696b'],
+  [/turquesa|ciano/i, '#2fbfd0'], [/azul.*clar|celeste/i, '#a8c6e6'], [/azul(?!.*(escur|marinho))/i, '#3566a8'], [/azul|marinho/i, '#1d2a4a'],
+  [/lil|lavanda/i, '#b9a4d3'], [/rox|violeta/i, '#6b3f94'], [/rosa|pink/i, '#eda3b6'], [/vermelh/i, '#c4262c'], [/borgonha|vinho|bord/i, '#6a1b2d'],
+  [/prat/i, 'linear-gradient(135deg, #fafbfc, #969aa0 60%, #dcdfe2)'], [/cinza(?!.*escur)/i, '#bcbec1'], [/cinza|grafite|chumbo/i, '#55565a'], [/pret/i, '#17171a'],
 ];
 const posCor = (c = '') => { const i = CORES.findIndex(([r]) => r.test(c)); return i < 0 ? CORES.length : i; };
+export const porTom = (a: string, b: string) => posCor(a) - posCor(b);
 export const tomDe = (c: string) => CORES[posCor(c)]?.[1] ?? 'conic-gradient(#b3262b, #e2b93b, #3d7a4e, #3566a8, #6b4a8c, #b3262b)';
-export const porCor = (a: Peca, b: Peca) => posCor(a.cores[0]) - posCor(b.cores[0]) || a.marca.localeCompare(b.marca);
+export const porCor = (a: Peca, b: Peca) => porTom(a.cores[0], b.cores[0]) || a.marca.localeCompare(b.marca);
 
-/** A tabela tem tipos com dois nomes, como "Óculos/óculos de sol". Na tela basta o primeiro. */
-export const curto = (t: string) => t.split('/')[0];
+/** A tabela tem tipos com dois nomes, como "Óculos/óculos de sol", e nomes como "Bloco De Cores". Na tela vão "Óculos" e "Bloco de Cores". */
+export const curto = (t: string) => t.split('/')[0].replace(/ De /g, ' de ');
 const plural = (w: string) => (/[sx]$/i.test(w) ? w : /^blazer$/i.test(w) ? `${w}s` : /m$/i.test(w) ? w.replace(/m$/i, 'ns') : /al$/i.test(w) ? w.replace(/l$/i, 'is') : /[rz]$/i.test(w) ? `${w}es` : `${w}s`);
 /** "Camiseta polo" vira "Camisetas polo"; "Calça social", "Calças sociais". */
 const noPlural = (t: string) => curto(t).split(' ').map((w, i) => (i ? w.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) : w))

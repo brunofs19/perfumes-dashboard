@@ -16,7 +16,7 @@ export type Peca = {
   estacoes: string[];
   ocasioes: string[];
   estilos: string[];
-  uso: string[]; // Academia, Trabalho, Lazer. Vazio = deduzido em lib/uso.ts
+  uso: string[]; // os de USOS. Vazio = deduzido em lib/uso.ts
   manga: string;
   caimento: string;
   loja: string;
@@ -25,6 +25,8 @@ export type Peca = {
   codigo: string;
   impermeabilizado: string; // data; só para calçados e jaquetas
   notas: string;
+  usos: number; // quantas vezes foi usada
+  ultimoUso: string; // data
   subtipos: string[];
   status: string[];
   lavanderiaAte: string;
@@ -51,6 +53,9 @@ export type Look = {
 };
 
 export type Pessoa = { links: Links; id: string; nome: string; avatar: string | null };
+
+/** O contador como estava antes de somar um uso, para desfazer. */
+export type Contagem = Pick<Peca, 'id' | 'usos' | 'ultimoUso'>;
 
 export type Opcoes = Record<
   'grupo' | 'categoria' | 'marca' | 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'manga' | 'caimento',

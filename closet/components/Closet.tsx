@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { curto, tomDe, vaosPor, vaosPorTipo } from '@/lib/armario';
+import { curto, vaosPor, vaosPorTipo } from '@/lib/armario';
 import type { Peca } from '@/lib/tipos';
-import { USOS, impermeabiliza, usosDe } from '@/lib/uso';
-import Armario, { Guardada } from './Armario';
+import { USOS, ehUso, impermeabiliza, relogio, usosDe } from '@/lib/uso';
+import Armario, { Guardada, Lavando } from './Armario';
 import FormPeca from './FormPeca';
 import VerPeca from './VerPeca';
+import { Tom } from './amostras';
 import { Icone } from './icones';
 import { Acao, Chips, Folha, Miniatura, Nome, Vazio, acha, useCloset } from './ui';
 
@@ -13,6 +14,8 @@ const AGRUPAR: Record<string, (p: Peca) => string[]> = {
   Tipo: (p) => [p.categoria], Cor: (p) => p.cores.slice(0, 1), Marca: (p) => [p.marca], Estação: (p) => p.estacoes, Uso: (p) => usosDe(p),
 };
 const SITUACOES = ['Na lavanderia', 'Sem impermeabilização', 'Arquivadas'];
+/** Fica junto dos usos, no alto: mostra só os relógios. */
+const RELOGIOS = 'Relógios';
 type Lista = 'tipo' | 'cor' | 'marca' | 'estacao';
 type Filtro = Record<Lista, string[]> & { situacao: string };
 const SEM: Filtro = { tipo: [], cor: [], marca: [], estacao: [], situacao: '' };
@@ -31,9 +34,9 @@ const passa = (p: Peca, f: Filtro, menos?: Lista) =>
   && (f.situacao !== 'Sem impermeabilização' || (impermeabiliza(p) && !p.impermeabilizado));
 
 export default function Closet() {
-  const { dados, dono, donoDe, registrar } = useCloset();
+  const { dados, dono, donoDe, registrar, montarCom } = useCloset();
   const [busca, setBusca] = useState('');
-  const [uso, setUso] = useState('');
+  const [uso, setUso] = useState(''); // um dos usos, RELOGIOS ou '' para tudo
   const [f, setF] = useState<Filtro>(SEM);
   const [vista, setVista] = useState('armario');
   const [por, setPor] = useState('Tipo');
@@ -43,21 +46,20 @@ export default function Closet() {
   const [editando, setEditando] = useState<{ p: Peca; foto?: File } | null>(null);
   useEffect(() => { setVista(ler('vista', 'armario')); const g = ler('por', 'Tipo'); setPor(g in AGRUPAR ? g : 'Tipo'); }, []);
 
-  const base = useMemo(() => dados.pecas.filter((p) => (!dono || donoDe(p) === dono) && (!uso || usosDe(p).includes(uso)) && acha(p, busca)), [dados.pecas, dono, donoDe, uso, busca]);
+  const base = useMemo(() => dados.pecas.filter((p) => (!dono || donoDe(p) === dono) && (!uso || (uso === RELOGIOS ? relogio(p) : usosDe(p).includes(uso))) && acha(p, busca)), [dados.pecas, dono, donoDe, uso, busca]);
   const vis = useMemo(() => base.filter((p) => passa(p, f)), [base, f]);
   const vaos = useMemo(() => (por === 'Tipo' ? vaosPorTipo(vis) : vaosPor(vis, AGRUPAR[por])), [vis, por]);
   const ativos = [...LISTAS.flatMap(([k]) => f[k].map((v) => ({ v, tira: () => setF({ ...f, [k]: f[k].filter((x) => x !== v) }) }))), ...(f.situacao ? [{ v: f.situacao, tira: () => setF({ ...f, situacao: '' }) }] : [])];
   const procurando = !!(busca.trim() || uso || ativos.length);
   const limpar = () => { setBusca(''); setUso(''); setF(SEM); };
   const abrir = useCallback((e: React.MouseEvent<HTMLButtonElement>) => setVendo(e.currentTarget.value), []);
-  const lavando = (p: Peca) => (p.status.includes('Na lavanderia') ? 'Na lavanderia' : undefined);
   const vista1 = dados.pecas.find((p) => p.id === vendo);
 
   return (
     <>
       <div className="barra">
         <label className="busca"><Icone nome="busca" /><input id="busca" type="search" enterKeyHint="search" placeholder="Buscar peça ou marca" aria-label="Buscar" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
-        <Chips nome="Uso" opcoes={USOS} valor={uso} onMudar={setUso} vazio="Tudo" />
+        <Chips nome="Mostrar" opcoes={dados.pecas.some(relogio) ? [RELOGIOS, ...USOS] : USOS} icones={{ [RELOGIOS]: 'relogio' }} valor={uso} onMudar={setUso} vazio="Tudo" />
         <Acao icone="filtro" aria-haspopup="dialog" onClick={() => setFiltrando(true)}>Filtrar{ativos.length > 0 && <b className="conta">{ativos.length}</b>}</Acao>
       </div>
       {(procurando || f.situacao) && (
@@ -71,8 +73,8 @@ export default function Closet() {
         ? <Vazio titulo="Nenhuma peça encontrada" texto="Tente outra palavra ou tire algum filtro."><button type="button" onClick={limpar}>Limpar busca e filtros</button></Vazio>
         : <Vazio titulo="O armário está vazio" texto="Tire a foto de uma peça. O app trata a imagem e preenche os campos."><Acao icone="mais" className="cheio" onClick={registrar}>Registrar peça</Acao></Vazio>
       ) : vista === 'grade' ? (
-        <div className="grade">{vis.map((p) => <button type="button" key={p.id} value={p.id} className="peca cartao" onClick={abrir}><Miniatura p={p}>{lavando(p) && <b className="selo">Na lavanderia</b>}</Miniatura><Nome p={p} /></button>)}</div>
-      ) : <Armario vaos={vaos} abrirGavetas={procurando} cartao={(p) => <Guardada key={p.id} p={p} value={p.id} selo={lavando(p)} onClick={abrir} />} />}
+        <div className="grade">{vis.map((p) => <button type="button" key={p.id} value={p.id} className="peca cartao" onClick={abrir}><Miniatura p={p}><Lavando p={p} /></Miniatura><Nome p={p} /></button>)}</div>
+      ) : <Armario vaos={vaos} abrirGavetas={procurando} cartao={(p) => <Guardada key={p.id} p={p} value={p.id} onClick={abrir} />} />}
 
       {filtrando && (
         <Folha titulo="Filtrar" forma="baixa" onFechar={() => setFiltrando(false)} rodape={<>
@@ -86,7 +88,7 @@ export default function Closet() {
             const ops = [...conta].sort(([, a], [, b]) => b - a), curta = ops.length > 14 && !inteiras.includes(k);
             return ops.length > 0 && (
               <fieldset key={k} className="opcoes-filtro"><legend>{t}</legend><div className="chips quebra">{ops.filter(([v], i) => !curta || i < 12 || f[k].includes(v)).map(([v, n]) => (
-                <button type="button" key={v} aria-pressed={f[k].includes(v)} onClick={() => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] })}>{k === 'cor' && <i className="tom" style={{ background: tomDe(v) }} />}{curto(v)}<small>{n}</small></button>
+                <button type="button" key={v} aria-pressed={f[k].includes(v)} onClick={() => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] })}>{k === 'cor' && <Tom v={v} />}{curto(v)}<small>{n}</small></button>
               ))}{curta && <button type="button" className="leve" onClick={() => setInteiras([...inteiras, k])}>Ver as {ops.length} opções</button>}</div></fieldset>
             );
           })}
@@ -97,8 +99,8 @@ export default function Closet() {
           </div>
         </Folha>
       )}
-      {vista1 && !editando && <VerPeca p={vista1} onFechar={() => setVendo('')} onEditar={(foto) => setEditando({ p: vista1, foto })} />}
-      {editando && <FormPeca peca={editando.p} fotoNova={editando.foto} onFechar={() => { setEditando(null); setVendo(''); }} />}
+      {vista1 && !editando && <VerPeca p={vista1} onFechar={() => setVendo('')} onEditar={(foto) => setEditando({ p: vista1, foto })} onMontar={() => { setVendo(''); montarCom(vista1, ehUso(uso) ? uso : ''); }} />}
+      {editando && <FormPeca peca={editando.p} fotoNova={editando.foto} onFechar={(feito) => { setEditando(null); if (feito) setVendo(''); }} />}
     </>
   );
 }

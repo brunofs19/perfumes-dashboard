@@ -4,6 +4,7 @@ import { curto } from '@/lib/armario';
 import type { Lugar } from '@/lib/recorte';
 import type { Dados, Links, Peca } from '@/lib/tipos';
 import { Icone, type NomeIcone } from './icones';
+import { useVoltar } from './voltar';
 
 export type Ctx = {
   dados: Dados;
@@ -13,7 +14,7 @@ export type Ctx = {
   avisar: (t: string) => void;
   recarregar: () => void;
   registrar: () => void; // abre o registro de peça em qualquer tela
-  montarCom: (p: Peca) => void; // vai para Looks já com esta peça no quadro
+  montarCom: (p: Peca, uso: string) => void; // vai para Looks já com esta peça no quadro
   verAvatares: () => void;
 };
 export const Contexto = createContext<Ctx>(null!);
@@ -116,15 +117,31 @@ export function Folha({ titulo, sub, onFechar, children, rodape, forma = '' }: {
   titulo: string; sub?: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; forma?: '' | 'larga' | 'baixa';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useVoltar(onFechar);
   // useLayoutEffect: fecha antes de a folha sair da página, e aí o foco do teclado volta para onde estava
   useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className={`folha ${forma}`} aria-label={titulo} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onFechar(); } }}>
+    <dialog ref={ref} className={`folha ${forma}`} aria-label={titulo}
+      onCancel={(e) => { if (e.target === ref.current && e.cancelable) { e.preventDefault(); onFechar(); } }}
+      onClose={(e) => { const d = ref.current; if (d && e.target === d && !d.open) { d.showModal(); onFechar(); } }} /* com Esc repetido, o navegador fecha sem perguntar */>
       <header><h2>{titulo}{sub && <small>{sub}</small>}</h2><button type="button" className="leve" onClick={onFechar}><Icone nome="fechar" />Fechar</button></header>
       <div className="miolo">{children}</div>
       {rodape && <footer>{rodape}</footer>}
     </dialog>
   );
+}
+
+/** Antes de jogar fora o que a pessoa fez, pergunta. Devolve como sair e a pergunta, que precisa estar na tela. */
+export function useSaida(mudou: boolean, sair: () => void, perda: string): [() => void, ReactNode] {
+  const [pergunta, setPergunta] = useState(false), ficar = () => setPergunta(false);
+  useEffect(() => { // fechar ou recarregar a página: quem pergunta é o navegador
+    if (!mudou) return;
+    const segurar = (e: Event) => e.preventDefault();
+    addEventListener('beforeunload', segurar); return () => removeEventListener('beforeunload', segurar);
+  }, [mudou]);
+  return [() => (mudou ? setPergunta(true) : sair()), pergunta && (
+    <Folha titulo="Sair sem salvar?" forma="baixa" onFechar={ficar} rodape={<><button type="button" className="leve" onClick={sair}>Sair sem salvar</button><button type="button" className="cheio" onClick={ficar}>Continuar editando</button></>}><p>{perda}</p></Folha>
+  )];
 }
 
 /** Primeiro toque pede confirmação; o segundo executa. */
@@ -166,20 +183,25 @@ export const Vazio = ({ titulo, texto, children }: { titulo: string; texto?: str
 export const Acao = ({ icone, children, className = '', ...resto }: { icone: NomeIcone; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) =>
   <button type="button" className={className} {...resto}><Icone nome={icone} />{children}</button>;
 
-export function Chips({ nome, opcoes, valor, onMudar, vazio }: {
-  nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string;
+export function Chips({ nome, opcoes, valor, onMudar, vazio, icones }: {
+  nome: string; opcoes: readonly string[]; valor: string; onMudar: (v: string) => void; vazio?: string; icones?: Record<string, NomeIcone>;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { // a opção marcada não fica escondida na ponta da fila
+    const f = ref.current!, r = f.getBoundingClientRect(), b = f.querySelector('[aria-pressed=true]')?.getBoundingClientRect();
+    if (b && (b.left < r.left || b.right > r.right)) f.scrollBy({ left: b.left - r.left - (r.width - b.width) / 2 });
+  }, [valor]);
   return (
-    <div className="chips" role="group" aria-label={nome}>
+    <div ref={ref} className="chips" role="group" aria-label={nome}>
       {vazio && <button type="button" aria-pressed={!valor} onClick={() => onMudar('')}>{vazio}</button>}
-      {opcoes.map((o) => <button type="button" key={o} aria-pressed={valor === o} onClick={() => onMudar(o)}>{o}</button>)}
+      {opcoes.map((o) => <button type="button" key={o} aria-pressed={valor === o} onClick={() => onMudar(o)}>{icones?.[o] && <Icone nome={icones[o]} />}{o}</button>)}
     </div>
   );
 }
 
 export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const acha = (p: Peca, busca: string) => {
-  const alvo = semAcento([p.nome, p.marca, p.categoria, p.grupo, p.tamanho, p.loja, ...p.cores, ...p.tecido, ...p.estacoes].join(' '));
+  const alvo = semAcento([p.nome, p.marca, p.categoria, p.grupo, p.tamanho, p.loja, ...p.cores, ...p.estampa, ...p.tecido, ...p.estacoes].join(' '));
   return semAcento(busca).split(/\s+/).every((t) => alvo.includes(t));
 };
 export const dataBR = (d: string) => (d ? d.split('-').reverse().join('/') : '');
@@ -206,8 +228,9 @@ export function Seletor({ titulo, pecas, marcadas, onFechar, onPronto }: {
   const [grupo, setGrupo] = useState('');
   const grupos = [...new Set(pecas.map((p) => p.grupo).filter(Boolean))];
   const vis = pecas.filter((p) => (!grupo || p.grupo === grupo) && acha(p, busca));
+  const [fechar, pergunta] = useSaida(sel.size !== marcadas.length || marcadas.some((id) => !sel.has(id)), onFechar, 'A sua escolha de peças ainda não foi confirmada.');
   return (
-    <Folha titulo={titulo} forma="larga" onFechar={onFechar} rodape={<button type="button" className="cheio" onClick={() => onPronto([...sel])}>Confirmar {sel.size} {sel.size === 1 ? 'peça' : 'peças'}</button>}>
+    <Folha titulo={titulo} forma="larga" onFechar={fechar} rodape={<button type="button" className="cheio" onClick={() => onPronto([...sel])}>Confirmar {sel.size} {sel.size === 1 ? 'peça' : 'peças'}</button>}>
       <input id="seletor-busca" type="search" placeholder="Buscar peça" aria-label="Buscar peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
       <Chips nome="Grupo" opcoes={grupos} valor={grupo} onMudar={setGrupo} vazio="Tudo" />
       <div className="grade pequena">
@@ -218,6 +241,7 @@ export function Seletor({ titulo, pecas, marcadas, onFechar, onPronto }: {
         ))}
       </div>
       {!vis.length && <p className="nada">Nenhuma peça com esse filtro.</p>}
+      {pergunta}
     </Folha>
   );
 }

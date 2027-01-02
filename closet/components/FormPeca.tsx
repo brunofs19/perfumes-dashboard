@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { tomDe } from '@/lib/armario';
+import { curto, porTom } from '@/lib/armario';
 import type { CamposPeca, Leitura, Opcoes, Passo, Peca } from '@/lib/tipos';
 import { USOS, impermeabiliza, usosDe } from '@/lib/uso';
+import { Pano, Tom, porRetalho } from './amostras';
 import { Icone } from './icones';
-import { Acao, BotaoFoto, Confirmar, Folha, api, dataBR, fotoDe, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useUrl } from './ui';
+import { Acao, BotaoFoto, Confirmar, Folha, api, dataBR, fotoDe, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useSaida, useUrl } from './ui';
 
 const VAZIA: CamposPeca = {
   nome: '', dono: '', grupo: '', categoria: '', marca: '', tamanho: '', cores: [], tecido: [], estampa: [], estacoes: [], ocasioes: [], estilos: [],
-  uso: [], manga: '', caimento: '', loja: '', preco: null, dataCompra: '', codigo: '', impermeabilizado: '', notas: '',
+  uso: [], manga: '', caimento: '', loja: '', preco: null, dataCompra: '', codigo: '', impermeabilizado: '', notas: '', usos: 0, ultimoUso: '',
 };
 const CHAVES = Object.keys(VAZIA) as (keyof CamposPeca)[];
 const SEM_NOME = 'Peça sem nome';
@@ -22,34 +23,40 @@ const numero = (t: string) => {
   return s && isFinite(n) ? n : null;
 };
 
-/** Poucas opções aparecem todas, para marcar com um toque. Muitas vão para uma lista, e só as escolhidas ficam à vista. */
-function Varias({ id, rotulo, opcoes, valor, onMudar, tons }: { id: string; rotulo: React.ReactNode; opcoes: readonly string[]; valor: string[]; onMudar: (v: string[]) => void; tons?: boolean }) {
-  const todas = [...new Set([...opcoes, ...valor])], poucas = todas.length <= 6;
-  const tom = (v: string) => tons && <i className="tom" style={{ background: tomDe(v) }} />;
+/** Cor e estampa se escolhem vendo a amostra, num mostruário que abre ali mesmo. */
+const AMOSTRAS = { cores: { ver: Tom, ordem: porTom, estilo: 'chips quebra' }, estampa: { ver: Pano, ordem: porRetalho, estilo: 'panos' } };
+/** Poucas opções aparecem todas, para marcar com um toque. Muitas ficam guardadas, e só as escolhidas vão à vista. */
+function Varias({ id, rotulo, opcoes, valor, onMudar, amostra }: { id: string; rotulo: React.ReactNode; opcoes: readonly string[]; valor: string[]; onMudar: (v: string[]) => void; amostra?: (typeof AMOSTRAS)['cores' | 'estampa'] }) {
+  const [aberto, setAberto] = useState(false);
+  const todas = [...new Set([...opcoes, ...valor])], poucas = !amostra && todas.length <= 10;
+  const alternar = (v: string) => onMudar(valor.includes(v) ? valor.filter((x) => x !== v) : [...valor, v]);
+  const ver = (v: string) => amostra && <amostra.ver v={v} />;
+  const marcar = (v: string) => <button type="button" key={v} aria-pressed={valor.includes(v)} onClick={() => alternar(v)}>{ver(v)}{curto(v)}</button>;
   return (
     <div className="campo inteiro" role="group" aria-labelledby={`${id}-r`}>
       <span id={`${id}-r`}>{rotulo}</span>
       <div className="chips quebra">
-        {poucas ? todas.map((v) => <button type="button" key={v} aria-pressed={valor.includes(v)} onClick={() => onMudar(valor.includes(v) ? valor.filter((x) => x !== v) : [...valor, v])}>{v}</button>) : <>
-          {valor.map((v) => <button type="button" key={v} aria-pressed="true" aria-label={`Tirar ${v}`} onClick={() => onMudar(valor.filter((x) => x !== v))}>{tom(v)}{v}<Icone nome="fechar" /></button>)}
-          <select id={id} aria-labelledby={`${id}-r`} value="" onChange={(e) => e.target.value && onMudar([...valor, e.target.value])}>
+        {poucas ? todas.map(marcar) : !aberto && valor.map((v) => <button type="button" key={v} aria-pressed="true" aria-label={`Tirar ${curto(v)}`} onClick={() => alternar(v)}>{ver(v)}{curto(v)}<Icone nome="fechar" /></button>)}
+        {amostra ? <button type="button" id={id} className="leve" aria-describedby={`${id}-r`} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? 'Pronto' : valor.length ? 'Mudar' : 'Escolher'}<Icone nome={aberto ? 'certo' : 'abaixo'} /></button>
+          : !poucas && <select id={id} aria-labelledby={`${id}-r`} value="" onChange={(e) => e.target.value && alternar(e.target.value)}>
             <option value="">{valor.length ? 'Adicionar…' : 'Escolher…'}</option>{opcoes.filter((o) => !valor.includes(o)).map((o) => <option key={o}>{o}</option>)}
-          </select>
-        </>}
+          </select>}
       </div>
+      {amostra && aberto && <div className={amostra.estilo}>{todas.sort(amostra.ordem).map(marcar)}</div>}
     </div>
   );
 }
 const Secao = ({ titulo, children }: { titulo: string; children: React.ReactNode }) => <section className="secao"><h3>{titulo}</h3><div className="campos">{children}</div></section>;
 
-/** `fotoNova`: a foto escolhida em "Trocar foto" na tela da peça, que já chega para tratar. */
-export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | null; fotoNova?: File; onFechar: () => void }) {
+/** `fotoNova`: a foto escolhida em "Trocar foto" na tela da peça, que já chega para tratar. `onFechar` recebe se a peça foi salva ou apagada. */
+export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | null; fotoNova?: File; onFechar: (feito?: boolean) => void }) {
   const { dados, mudar, dono, donoDe, avisar } = useCloset();
   const inicial = useRef<CamposPeca>(peca
     ? { ...(Object.fromEntries(CHAVES.map((k) => [k, peca[k]])) as CamposPeca), dono: donoDe(peca), uso: usosDe(peca) }
     : { ...VAZIA, dono: dono || dados.pessoas[0]?.nome || '' });
   const [c, setC] = useState(inicial.current);
-  const [precoTxt, setPrecoTxt] = useState(peca?.preco != null ? String(peca.preco).replace('.', ',') : '');
+  const precoInicial = peca?.preco != null ? String(peca.preco).replace('.', ',') : '';
+  const [precoTxt, setPrecoTxt] = useState(precoInicial);
   const tocados = useRef(new Set<string>());
   const [estimados, setEstimados] = useState<string[]>([]);
   const [original, setOriginal] = useState<Blob | null>(null);
@@ -151,7 +158,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
       const r = await api<Peca>(peca ? `/api/pecas/${peca.id}` : '/api/pecas', { method: peca ? 'PATCH' : 'POST', form });
       mudar((d) => ({ ...d, pecas: peca ? d.pecas.map((x) => (x.id === r.id ? r : x)) : [r, ...d.pecas] }));
       avisar(peca ? 'Alterações salvas no Notion.' : 'Peça salva no Notion.');
-      onFechar();
+      onFechar(true);
     } catch (e) { setErro(msg(e)); setSalvando(false); }
   }
   async function apagar() {
@@ -160,7 +167,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
       await api(`/api/pecas/${peca!.id}`, { method: 'DELETE' });
       mudar((d) => ({ ...d, pecas: d.pecas.filter((x) => x.id !== peca!.id) }));
       avisar('Peça na lixeira do Notion. Dá para recuperar por lá.');
-      onFechar();
+      onFechar(true);
     } catch (e) { setErro(msg(e)); setSalvando(false); }
   }
 
@@ -169,6 +176,8 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
   const mostra = verOriginal ? origAtual : uTratada || uOriginal || (peca ? fotoDe(peca, '') : '');
   const podeComparar = !!origAtual && (!!tratada || (!original && !!peca?.original));
   const op: Opcoes = dados.opcoes;
+  const mudou = !!original || !!tratada || !!etapa || precoTxt !== precoInicial || !igual(c, inicial.current);
+  const [fechar, pergunta] = useSaida(mudou, () => onFechar(), peca ? 'As mudanças nesta peça ainda não foram salvas.' : 'A foto e os campos desta peça ainda não foram salvos.');
   const R = ({ k, t }: { k: string; t: string }) => <>{t}{estimados.includes(k) && <em> estimado, confira</em>}</>;
   const texto = (k: 'nome' | 'marca' | 'tamanho' | 'loja' | 'codigo', t: string, lista?: string[]) => (
     <label className="campo" htmlFor={`p-${k}`}><span>{R({ k, t })}</span>
@@ -184,10 +193,10 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
     </label>
   );
   const varias = (k: 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'uso', t: string, ops: readonly string[]) =>
-    <Varias id={`p-${k}`} rotulo={R({ k, t })} opcoes={ops} valor={c[k]} tons={k === 'cores'} onMudar={(v) => por(k, v)} />;
+    <Varias id={`p-${k}`} rotulo={R({ k, t })} opcoes={ops} valor={c[k]} amostra={k === 'cores' || k === 'estampa' ? AMOSTRAS[k] : undefined} onMudar={(v) => por(k, v)} />;
 
   return (
-    <Folha titulo={peca ? 'Editar peça' : 'Registrar peça'} forma="larga" onFechar={onFechar} rodape={<>
+    <Folha titulo={peca ? 'Editar peça' : 'Registrar peça'} forma="larga" onFechar={() => { if (!salvando) fechar(); }} rodape={<>
       {peca && <Confirmar certeza="Apagar mesmo?" disabled={salvando} onSim={apagar}>Apagar</Confirmar>}
       <button type="button" className="cheio" disabled={salvando || (!peca && !original) || (!!etapa && !verOriginal)} onClick={salvar}>
         {salvando ? 'Salvando…' : etapa && !verOriginal ? 'Tratando a foto…' : 'Salvar'}
@@ -225,7 +234,15 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
             {texto('tamanho', 'Tamanho')}
             {escolha('dono', 'De quem é', dados.pessoas.map((p) => p.nome))}
             {varias('cores', 'Cores', op.cores)}
+            {varias('estampa', 'Estampa', op.estampa)}
+          </Secao>
+          <Secao titulo="Quando usar">
             {varias('uso', 'Uso', USOS)}
+            {varias('estacoes', 'Estações', op.estacoes)}
+            {peca && <>
+              <label className="campo" htmlFor="p-usos"><span>Vezes usada</span><input id="p-usos" inputMode="numeric" value={c.usos} onChange={(e) => por('usos', Number(e.target.value.replace(/\D/g, '').slice(0, 5)))} /></label>
+              <label className="campo" htmlFor="p-ultimoUso"><span>Último uso</span><input id="p-ultimoUso" type="date" max={hojeISO()} value={c.ultimoUso} onChange={(e) => por('ultimoUso', e.target.value)} /></label>
+            </>}
           </Secao>
           {impermeabiliza(c) && <Secao titulo="Impermeabilização">
             <div className="campo inteiro">
@@ -233,10 +250,6 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
               <div className="linha"><input id="p-imper" type="date" value={c.impermeabilizado} onChange={(e) => por('impermeabilizado', e.target.value)} /><button type="button" onClick={() => por('impermeabilizado', hojeISO())}>Feito hoje</button></div>
             </div>
           </Secao>}
-          <Secao titulo="Quando usar">
-            {varias('estacoes', 'Estações', op.estacoes)}
-            {varias('ocasioes', 'Ocasiões', op.ocasioes)}
-          </Secao>
           <Secao titulo="Compra">
             {texto('loja', 'Onde comprei', [...new Set(dados.pecas.map((p) => p.loja).filter(Boolean))])}
             <label className="campo" htmlFor="p-preco"><span><R k="preco" t="Quanto paguei (R$)" /></span><input id="p-preco" inputMode="decimal" value={precoTxt} onChange={(e) => { tocados.current.add('preco'); setPrecoTxt(e.target.value); }} /></label>
@@ -245,7 +258,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
           </Secao>
           <Secao titulo="Detalhes">
             {varias('tecido', 'Tecido ou material', op.tecido)}
-            {varias('estampa', 'Estampa', op.estampa)}
+            {varias('ocasioes', 'Ocasiões', op.ocasioes)}
             {varias('estilos', 'Estilo', op.estilos)}
             {escolha('manga', 'Manga', op.manga)}
             {escolha('caimento', 'Caimento', op.caimento)}
@@ -256,6 +269,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
           {peca?.status.includes('Na lavanderia') && <p className="nota">Está na lavanderia{peca.lavanderiaAte && `, com volta prevista para ${dataBR(peca.lavanderiaAte)}`}.</p>}
         </fieldset>
       </div>
+      {pergunta}
     </Folha>
   );
 }

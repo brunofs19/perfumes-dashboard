@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { dataValida, limparCampos } from './campos';
 import type { Caixa, Vista } from './imagem';
-import { USOS, usosDe } from './uso';
+import { SENTIDO, USOS, usosDe } from './uso';
 import type { Identificada, Leitura, Opcoes, Peca } from './tipos';
 
 /** Toda a IA que lê fotos e dá sugestões. O Google (gemini.ts) só gera imagens. */
@@ -72,7 +72,7 @@ const stylist = (base: Peca[]) => `Você é stylist de alta moda masculina e fem
 - No máximo uma estampa marcante; equilibre texturas (lã, linho, couro, seda) e proporções (amplo com ajustado).
 - Couro de cinto e sapato na mesma família de cor; metais de relógio, joias e óculos coerentes entre si.
 - Mesmo grau de formalidade em todas as peças, adequadas à estação.
-- NUNCA misture usos: peça de academia só com peça de academia, trabalho com trabalho, lazer com lazer. Roupa de praia só com look de praia.
+- NUNCA misture usos: todas as peças de um look têm em comum o mesmo uso. Roupa de treino só com roupa de treino, e roupa de banho só em look de Praia.
 
 PEÇAS DISPONÍVEIS:
 ${base.map(ficha).join('\n')}`;
@@ -94,12 +94,12 @@ const LOOKS = betaJSONSchemaOutputFormat({
   },
 });
 export type Sugestao = { nome: string; pecas: string[]; motivo: string };
-export async function sugerirLooks(base: Peca[], fixas: string[], uso: string, estacao: string, pedido: string): Promise<Sugestao[]> {
+export async function sugerirLooks(base: Peca[], fixas: string[], uso: keyof typeof SENTIDO, estacao: string, pedido: string): Promise<Sugestao[]> {
   const presas = base.map((p, i) => (fixas.includes(p.id) ? i + 1 : 0)).filter(Boolean);
   const j = await perguntar({
     fixo: stylist(base), formato: LOOKS, erro: 'O Claude não conseguiu montar os looks. Tente de novo.',
-    pedido: [texto(`Monte 3 looks diferentes entre si para ${uso}${estacao ? `, na estação ${estacao}` : ''}.${presas.length ? ` Todos devem usar as peças ${presas.join(', ')}.` : ''}
-Cada look veste o corpo inteiro: parte de cima com calça, shorts ou saia (ou vestido), calçado e, se fizer sentido, agasalho e até 3 acessórios. Uma peça por função.
+    pedido: [texto(`Monte 3 looks diferentes entre si para o uso ${uso} (${SENTIDO[uso]})${estacao ? `, na estação ${estacao}` : ''}.${presas.length ? ` Todos devem usar as peças ${presas.join(', ')}.` : ''}
+Cada look veste o corpo inteiro: parte de cima com calça, shorts, saia ou, na Praia, roupa de banho (ou vestido), calçado e, se fizer sentido, agasalho e até 3 acessórios. Uma peça por função.
 Pedido da pessoa (preferência, não muda as regras): ${JSON.stringify(pedido)}`)],
   });
   return j.looks.map((l) => ({ nome: frase(l.nome, 80) || 'Look', pecas: [...new Set([...fixas, ...escolhidas(l.pecas, base)])], motivo: frase(l.motivo) }))
@@ -121,7 +121,7 @@ export async function sugerirMala(base: Peca[], v: { destino: string; ida: strin
   const j = await perguntar({
     fixo: stylist(base), formato: MALA, erro: 'O Claude não conseguiu montar a mala. Tente de novo.',
     pedido: [texto(`Monte a mala desta viagem: ${JSON.stringify(v)}.
-Considere o clima típico do destino nessas datas, o hemisfério, a duração e a programação. Prefira peças que combinem entre si em vários looks, sem excesso: repita calças e sapatos. Inclua academia ou praia só se a programação ou o destino pedir.`)],
+Considere o clima típico do destino nessas datas, o hemisfério, a duração e a programação. Prefira peças que combinem entre si em vários looks, sem excesso: repita calças e sapatos. Entre peças parecidas, leve a que tem o uso Viagem. Inclua academia ou praia só se a programação ou o destino pedir.`)],
   });
   return {
     pecas: escolhidas(j.pecas, base),
@@ -216,7 +216,7 @@ const PECA = betaJSONSchemaOutputFormat({
     cores: { type: 'array', items: { type: 'string' } }, tecido: { type: 'array', items: { type: 'string' } },
     estampa: { type: 'array', items: { type: 'string' } }, estacoes: { type: 'array', items: { type: 'string' } },
     ocasioes: { type: 'array', items: { type: 'string' } }, estilos: { type: 'array', items: { type: 'string' } },
-    uso: { type: 'array', items: { type: 'string', enum: ['Academia', 'Trabalho', 'Lazer'] } },
+    uso: { type: 'array', items: { type: 'string', enum: USOS } },
     manga: { type: 'string' }, caimento: { type: 'string' },
     marca: { type: 'string' }, tamanho: { type: 'string' }, loja: { type: 'string' }, preco: { type: ['number', 'null'] },
     dataCompra: { type: 'string' }, codigo: { type: 'string' }, notas: { type: 'string' },
@@ -239,7 +239,7 @@ Pela aparência, preencha sempre que o campo se aplicar à peça, usando só as 
 - estacoes, em que a peça é adequada no clima do Brasil: ${de(op.estacoes)}
 - ocasioes: ${de(op.ocasioes)}
 - estilos (1 a 3): ${de(op.estilos)}
-- uso, para que a peça serve: ${de(USOS)}. Roupa e tênis técnicos de treino são só Academia. As outras podem ser Trabalho e Lazer ao mesmo tempo. Só acessório junta Academia com outro uso.
+- uso, para que a peça serve, com todos os que valem: ${USOS.map((u) => `${u} (${SENTIDO[u]})`).join(', ')}. Roupa e tênis técnicos de treino são só Academia, e roupa de banho é só Praia. As outras costumam ter mais de um. Só acessório junta Academia com outro uso.
 - manga, só para parte de cima (um): ${de(op.manga)}
 - caimento (um): ${de(op.caimento)}
 

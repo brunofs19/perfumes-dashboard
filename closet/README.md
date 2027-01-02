@@ -21,7 +21,10 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 - O closet é desenhado como um armário (`components/Armario.tsx`). O lugar de cada tipo está em `lib/armario.ts`: cabide, presilha, prateleira ou gaveta, com as medidas em centímetros. Tipo com 10 peças ou mais ganha um vão só dele; os menores dividem um.
 - O servidor recorta o fundo da foto e põe a peça na altura certa do cabide (`lib/recorte.ts`). Foto com fundo que não seja branco ou transparente aparece inteira, sem recorte.
 - As imagens do móvel (`app/armario/`) são cenas 3D feitas no Blender. `vao-94.webp`, por exemplo, mostra 200 cm de largura por 94 cm de altura, mais 9 cm do tampo de baixo.
-- Academia, Trabalho e Lazer não se misturam. A separação é feita no servidor (`lib/uso.ts`): a IA só recebe peças do uso pedido. A coluna Uso no Notion manda; vazia, o app deduz pelas ocasiões.
+- São oito usos: Trabalho, Academia, Lazer, Viagem, Casa, Praia, Festa e Casual. Um look é de um uso só, e a separação é feita no servidor (`lib/uso.ts`): a IA só recebe peças do uso pedido. A coluna Uso no Notion manda; vazia, o app deduz pelas ocasiões. Roupa de treino fica só em Academia, e roupa de banho, só em Praia.
+- "Usei hoje", na peça ou num look salvo, soma um uso em cada peça, no máximo um por dia (`app/api/pecas/usar`). O app grava as colunas Usos, Último uso e Custo por uso. Copiar a tabela do Acloset de novo pode apagar essa contagem.
+- O tom ao lado de cada cor está em `CORES` (`lib/armario.ts`). O retalho de cada estampa está em `components/amostras.tsx`; estampa sem retalho próprio usa o último.
+- O gesto de voltar fecha uma coisa por vez, e cada folha aberta tem uma entrada no histórico do navegador (`components/voltar.ts`). As abas visitadas continuam montadas, para manter a busca e a posição.
 - Peça sem dono é da primeira pessoa cadastrada.
 - Impermeabilização aparece em calçados e jaquetas (`impermeabiliza` em `lib/uso.ts`).
 - Tratar a foto leva de 1 a 3 minutos (`lib/tratar.ts`): o Claude descreve a peça e acha etiqueta, logo e botões; o Google refaz a foto em estúdio vendo esses detalhes de perto; o Claude compara com a peça real; o Google corrige só o que saiu diferente. Se algo ainda puder estar errado, o app diz o quê. Sem o Claude, a foto sai sem essa conferência.

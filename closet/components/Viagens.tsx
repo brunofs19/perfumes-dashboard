@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Peca, Viagem } from '@/lib/tipos';
-import { Acao, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, useCloset } from './ui';
+import { Acao, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, useCloset, useSaida } from './ui';
+import { useTela } from './voltar';
 
 const periodo = (v: Viagem) => [v.ida, v.volta].filter(Boolean).map(dataBR).join(' a ');
 const progresso = (v: Viagem) => ({ prontos: v.naMala.length + v.checklist.filter((i) => i.ok).length, total: v.pecas.length + v.checklist.length });
@@ -50,14 +51,16 @@ function NovaViagem({ onFechar, onPronta }: { onFechar: () => void; onPronta: (v
   const [f, setF] = useState({ nome: '', destino: '', ida: '', volta: '', programacao: '', dono: dono || dados.pessoas[0]?.nome || '' });
   const [indo, setIndo] = useState(false);
   const [erro, setErro] = useState('');
+  const [fechar, pergunta] = useSaida(!!(f.nome + f.destino + f.ida + f.volta + f.programacao).trim(), onFechar, 'Esta viagem ainda não foi criada.');
   return (
-    <Folha titulo="Nova viagem" onFechar={onFechar} rodape={<button type="button" className="cheio" disabled={indo || !(f.nome.trim() || f.destino.trim())} onClick={async () => {
+    <Folha titulo="Nova viagem" onFechar={() => { if (!indo) fechar(); }} rodape={<button type="button" className="cheio" disabled={indo || !(f.nome.trim() || f.destino.trim())} onClick={async () => {
       setIndo(true); setErro('');
       try { onPronta(await api('/api/viagens', { json: f })); } catch (e) { setErro(msg(e)); setIndo(false); }
     }}>{indo ? 'Criando…' : 'Criar viagem'}</button>}>
       {erro && <p className="erro" role="alert">{erro}</p>}
       {dados.pessoas.length > 1 && <label htmlFor="v-dono">Mala de quem<select id="v-dono" value={f.dono} onChange={(e) => setF({ ...f, dono: e.target.value })}>{dados.pessoas.map((p) => <option key={p.id}>{p.nome}</option>)}</select></label>}
       <Campos v={f} por={(p) => setF({ ...f, ...p })} />
+      {pergunta}
     </Folha>
   );
 }
@@ -91,6 +94,7 @@ function useGravacao(id: string) {
 
 function Mala({ inicial, onFechar }: { inicial: Viagem; onFechar: () => void }) {
   const { dados, mudar, donoDe, avisar } = useCloset();
+  useTela(onFechar);
   const v = inicial;
   const { gravar, enviar, erro: erroGravar, gravando } = useGravacao(v.id);
   const [erro, setErro] = useState('');

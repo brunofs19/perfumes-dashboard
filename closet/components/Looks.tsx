@@ -1,18 +1,23 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type RefObject } from 'react';
 import { jeitoDe, vaosPorTipo } from '@/lib/armario';
 import { SEM_PROVADOR, type Look, type Peca, type Posicao } from '@/lib/tipos';
 import { USOS, disponivel, usosDe } from '@/lib/uso';
 import { Guardada, Partes } from './Armario';
+import Usei from './Usei';
 import { Icone } from './icones';
-import { Acao, Chips, Confirmar, Folha, Foto, Nome, Vazio, acha, api, estacaoAgora, fotoDe, msg, urlFoto, useCloset, useUrl } from './ui';
+import { Acao, Chips, Confirmar, Folha, Foto, Nome, Vazio, acha, api, estacaoAgora, fotoDe, msg, urlFoto, useCloset, useSaida, useUrl } from './ui';
+import { useTela } from './voltar';
 
 type NoQuadro = Posicao & { id: string };
 type Ideia = { nome: string; pecas: string[]; motivo: string };
+/** Peça que vem do closet para um look, com o uso que estava filtrado lá, ou ''. */
+export type Semente = { p: Peca; uso: string };
 const LUGAR: Record<string, [number, number, number]> = {
   Chapéu: [38, 0, 22], 'Parte de cima': [10, 14, 42], Agasalho: [48, 12, 44], Calça: [22, 48, 38], Saia: [22, 48, 38],
   Vestido: [25, 15, 50], Sapato: [55, 74, 28], Joias: [4, 60, 16], Bolsa: [68, 52, 26],
 };
+const lookDe = (uso: string) => (uso === 'Casual' ? 'Look casual' : `Look de ${uso}`);
 const entre = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const lugarDe = (p: Peca, outros: number): NoQuadro => {
   const [x, y, l] = p.grupo === 'Calça' && jeitoDe(p).escala > 1 ? [28, 44, 27] : LUGAR[p.grupo] ?? [4, 4, 18]; // calça comprida é estreita e alta
@@ -26,22 +31,26 @@ const Composicao = ({ itens, mapa }: { itens: NoQuadro[]; mapa: Map<string, Peca
 );
 const itensDe = (look: Look, mapa: Map<string, Peca>): NoQuadro[] => look.pecas.flatMap((id, i) => { const p = mapa.get(id); return p ? [{ ...(look.montagem[i] ?? lugarDe(p, 0)), id }] : []; });
 
-export default function Looks({ semente, onUsada }: { semente: Peca | null; onUsada: () => void }) {
+export default function Looks({ semente, onUsada }: { semente: Semente | null; onUsada: () => void }) {
   const { dados, dono, donoDe } = useCloset();
-  const [aberto, setAberto] = useState<Look | 'novo' | null>(semente ? 'novo' : null);
-  const comeco = useRef(semente);
+  const [aberto, setAberto] = useState<{ look?: Look; semente?: Semente } | null>(null);
+  const juntar = useRef<((p: Peca) => void) | null>(null); // põe a peça no look que está aberto
   const [uso, setUso] = useState('');
   const mapa = useMemo(() => new Map(dados.pecas.map((p) => [p.id, p])), [dados.pecas]);
-  useEffect(() => { if (semente) onUsada(); }, [semente, onUsada]);
-  if (aberto) return <Montador look={aberto === 'novo' ? null : aberto} semente={comeco.current} onFechar={() => { comeco.current = null; setAberto(null); }} />;
+  useEffect(() => {
+    if (!semente) return;
+    if (juntar.current) juntar.current(semente.p); else setAberto({ semente });
+    onUsada();
+  }, [semente, onUsada]);
+  if (aberto) return <Montador look={aberto.look} semente={aberto.semente} usoInicial={uso} juntar={juntar} onFechar={() => setAberto(null)} />;
   const vis = dados.looks.filter((l) => (!dono || donoDe(l) === dono) && (!uso || l.uso === uso));
-  const montar = <Acao icone="mais" className="cheio" onClick={() => setAberto('novo')}>Montar look</Acao>;
+  const montar = <Acao icone="mais" className="cheio" onClick={() => setAberto({})}>Montar look</Acao>;
   return (
     <>
       <div className="barra"><h2>Looks</h2><Chips nome="Uso" opcoes={USOS} valor={uso} onMudar={setUso} vazio="Todos" />{vis.length > 0 && montar}</div>
-      {!vis.length ? <Vazio titulo={uso ? `Nenhum look de ${uso} ainda` : 'Nenhum look ainda'} texto="Arraste as peças do varão para o quadro ou peça uma sugestão.">{montar}</Vazio> : (
+      {!vis.length ? <Vazio titulo={uso ? `Nenhum look em ${uso} ainda` : 'Nenhum look ainda'} texto="Arraste as peças do varão para o quadro ou peça uma sugestão.">{montar}</Vazio> : (
         <div className="grade looks">{vis.map((l) => (
-          <button type="button" key={l.id} className="peca cartao" onClick={() => setAberto(l)}>
+          <button type="button" key={l.id} className="peca cartao" onClick={() => setAberto({ look: l })}>
             {l.foto ? <span className="quadro previa"><img className="vestido" src={urlFoto(l, l.foto)} alt={l.nome} loading="lazy" /></span> : <Composicao itens={itensDe(l, mapa)} mapa={mapa} />}
             <span className="nome"><b>{l.nome}</b><small>{l.uso && `${l.uso}, `}{l.pecas.length} {l.pecas.length === 1 ? 'peça' : 'peças'}</small></span>
           </button>
@@ -51,13 +60,13 @@ export default function Looks({ semente, onUsada }: { semente: Peca | null; onUs
   );
 }
 
-function Montador({ look, semente, onFechar }: { look: Look | null; semente: Peca | null; onFechar: () => void }) {
+function Montador({ look, semente, usoInicial, juntar, onFechar }: { look?: Look; semente?: Semente; usoInicial: string; juntar: RefObject<((p: Peca) => void) | null>; onFechar: () => void }) {
   const { dados, mudar, dono: ativo, donoDe, avisar, verAvatares } = useCloset();
   const mapa = useMemo(() => new Map(dados.pecas.map((p) => [p.id, p])), [dados.pecas]);
-  const [dono, setDono] = useState(look ? donoDe(look) : semente ? donoDe(semente) : ativo || dados.pessoas[0]?.nome || '');
-  const [uso, setUso] = useState(look?.uso || (semente && usosDe(semente)[0]) || 'Lazer');
+  const [dono, setDono] = useState(look ? donoDe(look) : semente ? donoDe(semente.p) : ativo || dados.pessoas[0]?.nome || '');
+  const [uso, setUso] = useState(look?.uso || (semente ? semente.uso || usosDe(semente.p)[0] : usoInicial) || 'Lazer');
   const [nome, setNome] = useState(look?.nome ?? '');
-  const [itens, setItens] = useState<NoQuadro[]>(() => (look ? itensDe(look, mapa) : semente ? arrumar([semente]) : []));
+  const [itens, setItens] = useState<NoQuadro[]>(() => (look ? itensDe(look, mapa) : semente ? arrumar([semente.p]) : []));
   const [ativoId, setAtivoId] = useState('');
   const [parte, setParte] = useState(''); // vão aberto no varão
   const [busca, setBusca] = useState('');
@@ -74,7 +83,10 @@ function Montador({ look, semente, onFechar }: { look: Look | null; semente: Pec
   const pega = useRef<{ x0: number; y0: number; dx: number; dy: number; moveu: boolean } | null>(null);
   const arrastou = useRef(false);
   const versao = useRef(0);
-  useEffect(() => { scrollTo(0, 0); }, []); // quadro e varão cabem juntos na tela
+  const estado = JSON.stringify([itens, nome, uso, dono]), comeco = useRef(estado);
+  const mudou = !!foto || vestindo || (estado !== comeco.current && (!!look || itens.length > 0 || !!nome.trim()));
+  const [sair, pergunta] = useSaida(mudou, onFechar, 'Este look ainda não foi salvo.');
+  useTela(() => { if (!salvando) sair(); });
 
   const noLook = new Set(itens.map((i) => i.id));
   const pecas = itens.map((i) => mapa.get(i.id)!).filter(Boolean);
@@ -93,6 +105,10 @@ function Montador({ look, semente, onFechar }: { look: Look | null; semente: Pec
     setItens([...itens, em ? { ...base, x: entre(em.x - base.l / 2, 0, 100 - base.l), y: entre(em.y - base.l / 2, 0, 88) } : base]);
     setAtivoId(p.id); trocou();
   };
+  useEffect(() => {
+    juntar.current = (p) => { if (donoDe(p) === dono) { setVerAvatar(false); por(p); } else avisar(`Este look é de ${dono}. Para usar a peça de ${donoDe(p)}, salve ou feche o look e comece outro.`); };
+    return () => { juntar.current = null; };
+  });
   const tirar = (id: string) => { setItens((l) => l.filter((i) => i.id !== id)); setAtivoId(''); trocou(); };
   const tamanho = (id: string, k: number) => setItens((l) => l.map((i) => (i.id === id ? { ...i, l: entre(i.l * k, 8, 80) } : i)));
   const noQuadro = (e: { clientX: number; clientY: number }) => {
@@ -167,7 +183,7 @@ function Montador({ look, semente, onFechar }: { look: Look | null; semente: Pec
     try {
       const form = new FormData();
       form.append('dados', JSON.stringify({
-        id: look?.id, nome: nome.trim() || `Look de ${uso}`, dono, uso, pecas: itens.map((i) => i.id),
+        id: look?.id, nome: nome.trim() || lookDe(uso), dono, uso, pecas: itens.map((i) => i.id),
         montagem: itens.map(({ x, y, l }) => ({ x, y, l })), tirarFoto: fotoVelha,
       }));
       if (foto) form.append('foto', foto, 'look.webp');
@@ -189,16 +205,17 @@ function Montador({ look, semente, onFechar }: { look: Look | null; semente: Pec
   return (
     <div className="montador">
       <div className="barra">
-        <Acao icone="voltar" className="leve" onClick={onFechar}>Voltar</Acao>
-        <input id="look-nome" aria-label="Nome do look" value={nome} placeholder={`Look de ${uso}`} onChange={(e) => setNome(e.target.value)} />
-        <button type="button" className="cheio" disabled={salvando || vestindo || !itens.length || fora.length > 0} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar look'}</button>
+        <Acao icone="voltar" className="leve" disabled={salvando} onClick={sair}>Voltar</Acao>
+        <input id="look-nome" aria-label="Nome do look" value={nome} placeholder={lookDe(uso)} onChange={(e) => setNome(e.target.value)} />
+        {look && !mudou ? <Usei pecas={pecas} feito="Usado hoje" className="cheio" />
+          : <button type="button" className="cheio" disabled={salvando || vestindo || !itens.length || fora.length > 0} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar look'}</button>}
       </div>
       <div className="barra">
         {dados.pessoas.length > 1 && <select id="look-dono" aria-label="Para quem" value={dono} onChange={(e) => { setDono(e.target.value); setItens([]); trocou(); }}>{dados.pessoas.map((p) => <option key={p.id}>{p.nome}</option>)}</select>}
         <Chips nome="Uso do look" opcoes={USOS} valor={uso} onMudar={(u) => { setUso(u); setParte(''); }} />
       </div>
       {erro && <p className="erro" role="alert">{erro}</p>}
-      {fora.length > 0 && <p className="erro" role="alert">{fora.map((p) => p.nome).join(', ')} {fora.length === 1 ? 'não é peça' : 'não são peças'} de {uso}. Tire do quadro para salvar.</p>}
+      {fora.length > 0 && <p className="erro" role="alert">{fora.map((p) => p.nome).join(', ')} {fora.length === 1 ? 'não serve' : 'não servem'} para o uso {uso}. Tire do quadro para salvar.</p>}
       {lavando.length > 0 && <p className="nota">Na lavanderia agora: {lavando.map((p) => p.nome).join(', ')}.</p>}
       <div className="palco">
         <div className="coluna">
@@ -227,13 +244,14 @@ function Montador({ look, semente, onFechar }: { look: Look | null; semente: Pec
             <label className="busca"><Icone nome="busca" /><input id="look-busca" type="search" placeholder="Buscar no armário" aria-label="Buscar no armário" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
             {!busca.trim() && <Chips nome="O que mostrar" opcoes={vaos.map((v) => v.titulo)} valor={vao?.titulo ?? ''} onMudar={setParte} />}
           </div>
-          <div className="varal" {...doVarao}>{varao || <p className="nada">{busca.trim() ? 'Nenhuma peça encontrada.' : `Nenhuma peça de ${uso} disponível.`}</p>}</div>
+          <div className="varal" {...doVarao}>{varao || <p className="nada">{busca.trim() ? 'Nenhuma peça encontrada.' : `Nenhuma peça disponível para o uso ${uso}.`}</p>}</div>
         </div>
       </div>
       {look && <div><Confirmar certeza="Apagar mesmo?" disabled={salvando} onSim={apagar}>Apagar look</Confirmar></div>}
       {arraste && <img ref={fantasma} className="voando" src={fotoDe(arraste)} alt="" style={{ translate: `${pega.current?.dx ?? 0}px ${pega.current?.dy ?? 0}px` }} />}
       {sugerir && <Sugestoes dono={dono} uso={uso} fixas={pecas.filter((p) => !fora.includes(p))} mapa={mapa} onFechar={() => setSugerir(false)}
         onUsar={(i) => { setItens(arrumar(i.pecas.map((id) => mapa.get(id)!).filter(Boolean))); setNome(i.nome); trocou(); setSugerir(false); }} />}
+      {pergunta}
     </div>
   );
 }
@@ -247,7 +265,7 @@ function Sugestoes({ dono, uso, fixas, mapa, onFechar, onUsar }: { dono: string;
   const [indo, setIndo] = useState(false);
   const [erro, setErro] = useState('');
   return (
-    <Folha titulo={`Sugestões de ${uso}`} forma="larga" onFechar={onFechar}>
+    <Folha titulo="Sugestões de look" sub={uso} forma="larga" onFechar={onFechar}>
       <form className="linha" onSubmit={async (e) => {
         e.preventDefault(); setIndo(true); setErro('');
         try { setIdeias((await api('/api/sugerir', { json: { dono, uso, estacao, pedido, fixas: usarFixas ? fixas.map((p) => p.id) : [] } })).looks); } catch (x) { setErro(msg(x)); }

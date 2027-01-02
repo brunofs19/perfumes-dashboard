@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import type { Identificada, Peca, Remessa } from '@/lib/tipos';
 import { Icone } from './icones';
-import { Acao, BotaoFoto, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, prepararFoto, useCloset } from './ui';
+import { Acao, BotaoFoto, Confirmar, Folha, Miniatura, Nome, Seletor, Tira, Vazio, api, dataBR, hojeISO, msg, prepararFoto, useCloset, useSaida } from './ui';
+import { useTela } from './voltar';
 
 type Resposta = { remessa: Remessa; pecas: Peca[] };
 const useAplicar = () => {
@@ -68,6 +69,7 @@ function Nova({ onFechar, onPronta }: { onFechar: () => void; onPronta: (r: Resp
   const livres = dados.pecas.filter((p) => !p.status.includes('Na lavanderia') && !p.status.includes('Arquivado'));
   const ids = linhas.map((l) => l.escolha).filter((e) => e !== AVULSA && e !== FORA);
   const avulsas = linhas.filter((l) => l.escolha === AVULSA).map((l) => l.descricao);
+  const [fechar, pergunta] = useSaida(linhas.length > 0, onFechar, 'Estas peças ainda não foram marcadas na lavanderia.');
   const por = (chave: string, escolha: string) => setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, escolha } : l)));
 
   async function ler(fs: File[]) {
@@ -100,7 +102,7 @@ function Nova({ onFechar, onPronta }: { onFechar: () => void; onPronta: (r: Resp
     } catch (e) { setErro(msg(e)); setIndo(''); }
   }
   return (
-    <Folha titulo="Enviar para a lavanderia" forma="larga" onFechar={onFechar} rodape={<button type="button" className="cheio" disabled={!!indo || !(ids.length + avulsas.length)} onClick={salvar}>{indo === 'salvar' ? 'Marcando as peças…' : `Marcar ${ids.length + avulsas.length} na lavanderia`}</button>}>
+    <Folha titulo="Enviar para a lavanderia" forma="larga" onFechar={() => { if (indo !== 'salvar') fechar(); }} rodape={<button type="button" className="cheio" disabled={!!indo || !(ids.length + avulsas.length)} onClick={salvar}>{indo === 'salvar' ? 'Marcando as peças…' : `Marcar ${ids.length + avulsas.length} na lavanderia`}</button>}>
       <p>Espalhe as roupas para que todas apareçam. Uma foto pode ter várias peças.</p>
       <div className="linha">
         <BotaoFoto id="lav-foto" varias className={fotos.length ? '' : 'cheio'} disabled={!!indo} onFotos={ler}><Icone nome="camera" />{fotos.length ? 'Mais fotos' : 'Fotografar roupas'}</BotaoFoto>
@@ -127,12 +129,14 @@ function Nova({ onFechar, onPronta }: { onFechar: () => void; onPronta: (r: Resp
         ]);
         setSeletor(false);
       }} />}
+      {pergunta}
     </Folha>
   );
 }
 
 function Detalhe({ r, onFechar }: { r: Remessa; onFechar: () => void }) {
   const { dados, avisar } = useCloset();
+  useTela(onFechar);
   const aplicar = useAplicar();
   const [indo, setIndo] = useState('');
   const [erro, setErro] = useState('');
