@@ -9,6 +9,8 @@ const VAZIA: CamposPeca = {
   uso: [], manga: '', caimento: '', loja: '', preco: null, dataCompra: '', codigo: '', impermeabilizado: '', notas: '',
 };
 const CHAVES = Object.keys(VAZIA) as (keyof CamposPeca)[];
+const SEM_NOME = 'Peça sem nome';
+const vazio = (v: unknown) => v == null || v === '' || v === SEM_NOME || (Array.isArray(v) && !v.length);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const numero = (t: string) => {
   const s = t.replace(/[^\d.,]/g, '');
@@ -65,12 +67,12 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
       form.append('foto', foto, 'peca.jpg'); outras.forEach((b) => form.append('extra', b, 'extra.jpg'));
       const r = await api<Leitura>('/api/analisar', { form });
       if (n !== vezLeitura.current) return;
-      // Não mexe no que a pessoa já preencheu, nem apaga com vazio o que já havia.
-      const novo = Object.fromEntries(Object.entries(r.campos).filter(([k, v]) => !tocados.current.has(k) && (Array.isArray(v) ? v.length : v !== '' && v != null)));
+      // Não mexe no que a pessoa preencheu agora nem no que já estava salvo no Notion.
+      const novo = Object.fromEntries(Object.entries(r.campos).filter(([k, v]) => !vazio(v) && !tocados.current.has(k) && (!peca || vazio(peca[k as keyof CamposPeca]))));
       setC((a) => ({ ...a, ...novo }));
       if (typeof novo.preco === 'number') setPrecoTxt(String(novo.preco).replace('.', ','));
       setEstimados(r.estimados.filter((k) => k in novo));
-    } catch (e) { if (n === vezLeitura.current) setErro(`${msg(e)} Você pode preencher à mão.`); }
+    } catch (e) { if (n === vezLeitura.current) setErro(`${msg(e)} Para repetir, toque em "Preencher campos". Se preferir, preencha à mão.`); }
     if (n === vezLeitura.current) setLendo(false);
   }
   async function tratar(foto: Blob) {
@@ -83,6 +85,9 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
     } catch (e) { if (n === vez.current) setErroFoto(msg(e)); }
     if (n === vez.current) setTratando(false);
   }
+  /** A foto em que a IA trabalha: a que acabou de entrar ou a que está guardada no Notion. */
+  const fotoBase = async () => original
+    ?? (peca && prepararFoto(await api<Blob>(urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto'))));
   async function novaFoto([f]: File[]) {
     setErro('');
     try {
@@ -94,22 +99,24 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
     try {
       const todos = [...extras, ...(await Promise.all(fs.map((f) => prepararFoto(f, 1600, 0.82))))].slice(0, 4);
       setExtras(todos);
-      const base = original ?? (peca && (await api<Blob>(urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto')).then((b) => prepararFoto(b))));
+      const base = await fotoBase();
       if (base) ler(base, todos);
     } catch (e) { setErro(msg(e)); }
   }
+  async function preencher() {
+    setErro('');
+    try { const b = await fotoBase(); if (b) ler(b, extras); } catch (e) { setErro(msg(e)); }
+  }
   async function tratarExistente() {
-    if (original) return tratar(original);
-    if (!peca) return;
     setErroFoto('');
-    try { tratar(await prepararFoto(await api<Blob>(urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto')))); } catch (e) { setErroFoto(msg(e)); }
+    try { const b = await fotoBase(); if (b) tratar(b); } catch (e) { setErroFoto(msg(e)); }
   }
 
   const enviarTratada = tratada && !verOriginal ? tratada : null;
   async function salvar() {
     setSalvando(true); setErro('');
     try {
-      const campos = { ...c, preco: numero(precoTxt), nome: c.nome.trim() || [c.marca, c.categoria, c.cores[0]].filter(Boolean).join(' · ') || 'Peça sem nome' };
+      const campos = { ...c, preco: numero(precoTxt), nome: c.nome.trim() || [c.marca, c.categoria, c.cores[0]].filter(Boolean).join(' · ') || SEM_NOME };
       if (!impermeabiliza(campos)) campos.impermeabilizado = peca?.impermeabilizado ?? '';
       const form = new FormData();
       // Ao editar, só vai o que mudou.
@@ -170,11 +177,12 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
             {tratando && <span className="tratando">Alisando e melhorando a foto…</span>}
           </div>
           {erroFoto && <p className="erro" role="alert">{erroFoto} A foto original será usada.</p>}
-          {(podeComparar || tratando) && <div className="chips"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
+          {(podeComparar || tratando) && <div className="chips quebra"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
           {tratada && <small>A IA refaz a imagem. Compare logo, estampa e cor com a original{original ? '; se algo mudou, deixe marcada a original ao salvar' : ''}.</small>}
           <div className="linha">
             <BotaoFoto id="p-foto" className={mostra ? '' : 'cheio'} disabled={salvando} onFotos={novaFoto}>{mostra ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>
             {mostra && !tratando && <button type="button" onClick={tratarExistente}>{tratada ? 'Tratar de novo' : 'Tratar foto'}</button>}
+            {mostra && !lendo && <button type="button" onClick={preencher}>Preencher campos</button>}
           </div>
           {mostra && <>
             <BotaoFoto id="p-extra" varias disabled={salvando || extras.length >= 4} onFotos={novosExtras}>Ler etiqueta ou nota fiscal</BotaoFoto>

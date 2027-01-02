@@ -4,6 +4,7 @@
   "private": true,
   "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "typecheck": "tsc --noEmit" },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@notionhq/client": "^5.35.2",
     "next": "15.5.31",
     "react": "^19.0.0",
