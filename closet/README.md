@@ -5,7 +5,7 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 ## Colocar no ar
 
 1. **Notion**: em https://www.notion.so/profile/integrations crie uma integração interna com leitura, inserção e atualização de conteúdo. Dê acesso a ela (menu ••• > Conexões) nas cinco tabelas: Closet — Acloset, Looks, Pessoas, Viagens e Lavanderia.
-2. **Claude**: em https://platform.claude.com/keys/api-keys crie uma chave e, em **Billing**, compre créditos. É uma conta à parte da assinatura do Claude. Sem chave ou créditos, o app não preenche os campos nem sugere, e avisa o motivo.
+2. **Claude**: em https://platform.claude.com/keys/api-keys crie uma chave com o escopo de um workspace (com o escopo Organização, os pedidos são recusados) e compre créditos em https://platform.claude.com/spending/billing. É uma conta à parte da assinatura do Claude. Sem chave ou créditos, o app não preenche os campos nem sugere, e avisa o motivo.
 3. **Google AI Studio**: em https://aistudio.google.com/apikey crie uma chave, clique em **Set up billing** e compre créditos (**Billing > Buy credits**). Sem créditos, o app não trata fotos e avisa o motivo.
 4. **Vercel**: importe o repositório como um projeto novo, com **Root Directory = `closet`**, e cadastre as variáveis de `.env.example`: `CLOSET_SENHA`, `NOTION_TOKEN`, `ANTHROPIC_API_KEY` e `GEMINI_API_KEY`.
 5. Abra o endereço no celular ou iPad e use Compartilhar > Adicionar à Tela de Início.

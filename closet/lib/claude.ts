@@ -19,13 +19,13 @@ function recusa(e: unknown): string | null {
   if (!(e instanceof Anthropic.APIError)) return null;
   const cod = `(código ${e.status})`;
   if (e.status === 401) return `O Claude não aceitou a chave do app. Crie outra em platform.claude.com/keys/api-keys e troque a ANTHROPIC_API_KEY no Vercel ${cod}.`;
-  if (e.status === 402) return `Faltam créditos no Claude. Compre em platform.claude.com, em Billing ${cod}.`;
+  if (e.status === 402) return `Faltam créditos no Claude. Compre em platform.claude.com/spending/billing ${cod}.`;
   if (e.status === 404) return `O modelo ${MODELO} não está liberado nesta conta do Claude ${cod}.`;
   if (e.status === 413) return `As fotos ficaram pesadas demais. Tente com menos fotos ${cod}.`;
-  if (e.status === 429 && e.errorCode?.includes('spend_limit')) return `O limite mensal de gasto do Claude foi atingido. Confira em platform.claude.com, em Billing ${cod}.`;
+  if (e.status === 429 && e.errorCode?.includes('spend_limit')) return `O limite mensal de gasto do Claude foi atingido. Confira em platform.claude.com/spending/billing ${cod}.`;
   if (e.status === 429) return `Muitos pedidos ao Claude em pouco tempo. Espere um minuto e tente de novo ${cod}.`;
   if (Number(e.status) >= 500) return `O Claude está fora do ar ou muito ocupado agora. Tente de novo em alguns minutos ${cod}.`;
-  return `O Claude recusou este pedido ${cod}. Se for falta de créditos, compre em platform.claude.com, em Billing. Motivo informado: ${e.apiMessage ?? e.message}`;
+  return `O Claude recusou este pedido ${cod}. Se for falta de créditos, compre em platform.claude.com/spending/billing. Motivo informado: ${e.apiMessage ?? e.message}`;
 }
 
 async function perguntar<T>(p: { fixo: string; pedido: Bloco[]; formato: Formato<T>; erro: string }): Promise<T> {
