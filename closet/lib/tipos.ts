@@ -14,9 +14,8 @@ export type Peca = {
   tecido: string[];
   estampa: string[];
   estacoes: string[];
-  ocasioes: string[];
   estilos: string[];
-  uso: string[]; // os de USOS. Vazio = deduzido em lib/uso.ts
+  uso: string[]; // os de USOS. Vazio = deduzido pelo tipo da peça em lib/uso.ts
   manga: string;
   caimento: string;
   loja: string;
@@ -58,7 +57,7 @@ export type Pessoa = { links: Links; id: string; nome: string; avatar: string | 
 export type Contagem = Pick<Peca, 'id' | 'usos' | 'ultimoUso'>;
 
 export type Opcoes = Record<
-  'grupo' | 'categoria' | 'marca' | 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'manga' | 'caimento',
+  'grupo' | 'categoria' | 'marca' | 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'estilos' | 'manga' | 'caimento',
   string[]
 >;
 

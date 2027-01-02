@@ -8,7 +8,7 @@ import { Icone } from './icones';
 import { Acao, BotaoFoto, Confirmar, Folha, api, dataBR, fotoDe, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useSaida, useUrl } from './ui';
 
 const VAZIA: CamposPeca = {
-  nome: '', dono: '', grupo: '', categoria: '', marca: '', tamanho: '', cores: [], tecido: [], estampa: [], estacoes: [], ocasioes: [], estilos: [],
+  nome: '', dono: '', grupo: '', categoria: '', marca: '', tamanho: '', cores: [], tecido: [], estampa: [], estacoes: [], estilos: [],
   uso: [], manga: '', caimento: '', loja: '', preco: null, dataCompra: '', codigo: '', impermeabilizado: '', notas: '', usos: 0, ultimoUso: '',
 };
 const CHAVES = Object.keys(VAZIA) as (keyof CamposPeca)[];
@@ -192,7 +192,7 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
       </select>
     </label>
   );
-  const varias = (k: 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'ocasioes' | 'estilos' | 'uso', t: string, ops: readonly string[]) =>
+  const varias = (k: 'cores' | 'tecido' | 'estampa' | 'estacoes' | 'estilos' | 'uso', t: string, ops: readonly string[]) =>
     <Varias id={`p-${k}`} rotulo={R({ k, t })} opcoes={ops} valor={c[k]} amostra={k === 'cores' || k === 'estampa' ? AMOSTRAS[k] : undefined} onMudar={(v) => por(k, v)} />;
 
   return (
@@ -258,7 +258,6 @@ export default function FormPeca({ peca, fotoNova, onFechar }: { peca: Peca | nu
           </Secao>
           <Secao titulo="Detalhes">
             {varias('tecido', 'Tecido ou material', op.tecido)}
-            {varias('ocasioes', 'Ocasiões', op.ocasioes)}
             {varias('estilos', 'Estilo', op.estilos)}
             {escolha('manga', 'Manga', op.manga)}
             {escolha('caimento', 'Caimento', op.caimento)}

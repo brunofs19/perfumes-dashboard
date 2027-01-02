@@ -64,7 +64,7 @@ function Montador({ look, semente, usoInicial, juntar, onFechar }: { look?: Look
   const { dados, mudar, dono: ativo, donoDe, avisar, verAvatares } = useCloset();
   const mapa = useMemo(() => new Map(dados.pecas.map((p) => [p.id, p])), [dados.pecas]);
   const [dono, setDono] = useState(look ? donoDe(look) : semente ? donoDe(semente.p) : ativo || dados.pessoas[0]?.nome || '');
-  const [uso, setUso] = useState(look?.uso || (semente ? semente.uso || usosDe(semente.p)[0] : usoInicial) || 'Lazer');
+  const [uso, setUso] = useState(look?.uso || (semente ? semente.uso || usosDe(semente.p)[0] : usoInicial) || 'Casual');
   const [nome, setNome] = useState(look?.nome ?? '');
   const [itens, setItens] = useState<NoQuadro[]>(() => (look ? itensDe(look, mapa) : semente ? arrumar([semente.p]) : []));
   const [ativoId, setAtivoId] = useState('');
