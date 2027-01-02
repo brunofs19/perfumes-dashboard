@@ -57,6 +57,9 @@ export type Opcoes = Record<
   string[]
 >;
 
+/** Andamento do tratamento da foto, do servidor para a tela. A foto vai em base64 (webp). */
+export type Passo = { etapa?: string; foto?: string; nota?: string; erro?: string; fim?: boolean };
+
 export type Item = { texto: string; ok: boolean };
 export type Viagem = {
   id: string; nome: string; dono: string; destino: string; ida: string; volta: string; programacao: string;

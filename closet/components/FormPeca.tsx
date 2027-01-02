@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { CamposPeca, Leitura, Opcoes, Peca } from '@/lib/tipos';
+import type { CamposPeca, Leitura, Opcoes, Passo, Peca } from '@/lib/tipos';
 import { USOS, impermeabiliza, usosDe } from '@/lib/uso';
-import { BotaoFoto, Confirmar, Folha, api, dataBR, haQuanto, hojeISO, msg, prepararFoto, urlFoto, useCloset, useUrl } from './ui';
+import { BotaoFoto, Confirmar, Folha, api, dataBR, haQuanto, hojeISO, msg, passos, prepararFoto, urlFoto, useCloset, useUrl } from './ui';
 
 const VAZIA: CamposPeca = {
   nome: '', dono: '', grupo: '', categoria: '', marca: '', tamanho: '', cores: [], tecido: [], estampa: [], estacoes: [], ocasioes: [], estilos: [],
@@ -10,6 +10,8 @@ const VAZIA: CamposPeca = {
 };
 const CHAVES = Object.keys(VAZIA) as (keyof CamposPeca)[];
 const SEM_NOME = 'Peça sem nome';
+/** A foto da peça vai maior que as outras: é dela que a IA copia etiqueta, logo e costura. */
+const fotoDaPeca = (f: Blob) => prepararFoto(f, 3072, 0.86, 2.2e6);
 const vazio = (v: unknown) => v == null || v === '' || v === SEM_NOME || (Array.isArray(v) && !v.length);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const numero = (t: string) => {
@@ -46,7 +48,8 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
   const [extras, setExtras] = useState<Blob[]>([]);
   const [verOriginal, setVerOriginal] = useState(false);
   const [lendo, setLendo] = useState(false);
-  const [tratando, setTratando] = useState(false);
+  const [etapa, setEtapa] = useState(''); // o que o tratamento da foto está fazendo; vazio = parado
+  const [nota, setNota] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const [erroFoto, setErroFoto] = useState('');
@@ -77,27 +80,38 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
   }
   async function tratar(foto: Blob) {
     const n = ++vez.current;
-    setTratando(true); setErroFoto(''); setTratada(null); setVerOriginal(false);
+    setEtapa('Enviando a foto…'); setErroFoto(''); setNota(''); setTratada(null); setVerOriginal(false);
+    const tela = await navigator.wakeLock?.request('screen').catch(() => null); // se a tela apagar, o pedido cai
+    let tem = false, fim = false;
     try {
-      const form = new FormData(); form.append('foto', foto, 'peca.jpg');
-      const b = await api<Blob>('/api/tratar', { form });
-      if (n === vez.current) setTratada(b);
-    } catch (e) { if (n === vez.current) setErroFoto(msg(e)); }
-    if (n === vez.current) setTratando(false);
+      const form = new FormData(); form.append('foto', foto, 'peca.jpg'); form.append('marca', c.marca);
+      for await (const p of passos<Passo>('/api/tratar', form)) {
+        if (n !== vez.current) return;
+        if (p.erro) throw new Error(p.erro);
+        if (p.etapa) setEtapa(p.etapa);
+        if (p.nota) setNota(p.nota);
+        if (p.foto) { tem = true; setTratada(new Blob([Uint8Array.from(atob(p.foto), (x) => x.charCodeAt(0))], { type: 'image/webp' })); }
+        if (p.fim) fim = true;
+      }
+      if (!fim) throw new Error('O tratamento parou no meio. Tente de novo.');
+    } catch (e) {
+      if (n === vez.current) setErroFoto(`${msg(e)} ${tem ? 'A foto tratada ficou sem a conferência final.' : 'A foto original será usada.'}`);
+    } finally { tela?.release().catch(() => {}); }
+    if (n === vez.current) setEtapa('');
   }
   /** A foto em que a IA trabalha: a que acabou de entrar ou a que está guardada no Notion. */
   const fotoBase = async () => original
-    ?? (peca && prepararFoto(await api<Blob>(urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto'))));
+    ?? (peca && fotoDaPeca(await api<Blob>(`${urlFoto(peca, peca.original ?? peca.foto, false, peca.original ? 'original' : 'foto')}&t=cheia`)));
   async function novaFoto([f]: File[]) {
     setErro('');
     try {
-      const b = await prepararFoto(f);
+      const b = await fotoDaPeca(f);
       setOriginal(b); tratar(b); ler(b, extras);
     } catch (e) { setErro(msg(e)); }
   }
   async function novosExtras(fs: File[]) {
     try {
-      const todos = [...extras, ...(await Promise.all(fs.map((f) => prepararFoto(f, 1600, 0.82))))].slice(0, 4);
+      const todos = [...extras, ...(await Promise.all(fs.map((f) => prepararFoto(f, 1600, 0.82, 5e5))))].slice(0, 4);
       setExtras(todos);
       const base = await fotoBase();
       if (base) ler(base, todos);
@@ -165,23 +179,24 @@ export default function FormPeca({ peca, onFechar }: { peca: Peca | null; onFech
     <Folha titulo={peca ? peca.nome : 'Registrar peça'} larga onFechar={onFechar} rodape={<>
       {peca && <Confirmar certeza="Apagar mesmo?" disabled={salvando} onSim={apagar}>Apagar</Confirmar>}
       {peca && <a href={peca.notionUrl} target="_blank" rel="noreferrer">Abrir no Notion</a>}
-      <button type="button" className="cheio" disabled={salvando || (!peca && !original) || (tratando && !verOriginal)} onClick={salvar}>
-        {salvando ? 'Salvando…' : tratando && !verOriginal ? 'Tratando a foto…' : 'Salvar'}
+      <button type="button" className="cheio" disabled={salvando || (!peca && !original) || (!!etapa && !verOriginal)} onClick={salvar}>
+        {salvando ? 'Salvando…' : etapa && !verOriginal ? 'Tratando a foto…' : 'Salvar'}
       </button>
     </>}>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="ficha">
         <div className="lado">
-          <div className="foto" aria-busy={tratando}>
+          <div className="foto" aria-busy={!!etapa}>
             {mostra ? <img src={mostra} alt="Foto da peça" /> : <p>Tire uma foto da peça. Pode estar amassada: o app alisa, troca o fundo e deixa em alta definição.</p>}
-            {tratando && <span className="tratando">Alisando e melhorando a foto…</span>}
+            {etapa && <span className="tratando" role="status">{etapa}</span>}
           </div>
-          {erroFoto && <p className="erro" role="alert">{erroFoto} A foto original será usada.</p>}
-          {(podeComparar || tratando) && <div className="chips quebra"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
-          {tratada && <small>A IA refaz a imagem. Compare logo, estampa e cor com a original{original ? '; se algo mudou, deixe marcada a original ao salvar' : ''}.</small>}
+          {etapa && <small>Pode levar uns 2 minutos. Deixe o app aberto e vá conferindo os campos.</small>}
+          {tratada && !etapa && <small>{nota || 'A IA refaz a imagem. Compare logo, estampa e cor com a original.'}{original && ' Para salvar sem o tratamento, deixe marcada a foto original.'}</small>}
+          {erroFoto && <p className="erro" role="alert">{erroFoto}</p>}
+          {(podeComparar || etapa) && <div className="chips quebra"><button type="button" aria-pressed={!verOriginal} onClick={() => setVerOriginal(false)}>Foto tratada</button><button type="button" aria-pressed={verOriginal} onClick={() => setVerOriginal(true)}>Foto original</button></div>}
           <div className="linha">
             <BotaoFoto id="p-foto" className={mostra ? '' : 'cheio'} disabled={salvando} onFotos={novaFoto}>{mostra ? 'Trocar foto' : 'Tirar ou escolher foto'}</BotaoFoto>
-            {mostra && !tratando && <button type="button" onClick={tratarExistente}>{tratada ? 'Tratar de novo' : 'Tratar foto'}</button>}
+            {mostra && !etapa && <button type="button" onClick={tratarExistente}>{tratada ? 'Tratar de novo' : 'Tratar foto'}</button>}
             {mostra && !lendo && <button type="button" onClick={preencher}>Preencher campos</button>}
           </div>
           {mostra && <>

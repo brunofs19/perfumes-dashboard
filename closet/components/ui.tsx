@@ -13,7 +13,8 @@ export type Ctx = {
 export const Contexto = createContext<Ctx>(null!);
 export const useCloset = () => useContext(Contexto);
 
-export async function api<T = any>(url: string, opts: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
+type Pedido = { method?: string; json?: unknown; form?: FormData };
+async function chamar(url: string, opts: Pedido): Promise<Response> {
   let r: Response;
   try {
     r = await fetch(url, {
@@ -26,7 +27,25 @@ export async function api<T = any>(url: string, opts: { method?: string; json?: 
     const j = await r.json().catch(() => null);
     throw new Error(j?.erro ?? (r.status === 413 ? 'As fotos ficaram grandes demais. Envie menos de uma vez.' : 'O servidor não respondeu. Tente de novo.'));
   }
+  return r;
+}
+export async function api<T = any>(url: string, opts: Pedido = {}): Promise<T> {
+  const r = await chamar(url, opts);
   return (r.headers.get('content-type')?.startsWith('image/') ? r.blob() : r.json()) as Promise<T>;
+}
+/** Resposta que chega aos poucos, uma linha de JSON por passo. Sair do laço encerra o pedido. */
+export async function* passos<T>(url: string, form: FormData): AsyncGenerator<T> {
+  const leitor = (await chamar(url, { form })).body!.getReader(), dec = new TextDecoder();
+  let resto = '';
+  try {
+    for (;;) {
+      const { done, value } = await leitor.read().catch(() => { throw new Error('A conexão caiu no meio do caminho. Tente de novo.'); });
+      if (done) return;
+      const linhas = (resto + dec.decode(value, { stream: true })).split('\n');
+      resto = linhas.pop()!;
+      for (const l of linhas) if (l) yield JSON.parse(l) as T;
+    }
+  } finally { leitor.cancel().catch(() => {}); }
 }
 export const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado.');
 
@@ -41,20 +60,22 @@ export function Foto({ src, alt, aviso = true, ...resto }: { src: string; alt: s
   return <img key={n} src={n ? `${src}&n=${n}` : src} alt={alt} loading="lazy" draggable={false} {...resto} onError={() => setTimeout(() => setN((x) => x + 1), 1500 * (n + 1))} />;
 }
 
-/** Reduz a foto no aparelho antes de enviar: sobe mais rápido e cabe no limite do servidor. */
-export async function prepararFoto(f: Blob, lado = 2048, q = 0.86): Promise<Blob> {
+/** Reduz a foto no aparelho antes de enviar: sobe mais rápido e cabe no limite do servidor. Se passar de `max` bytes, diminui mais. */
+export async function prepararFoto(f: Blob, lado = 2048, q = 0.86, max = Infinity): Promise<Blob> {
   const url = URL.createObjectURL(f);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui ler esta foto.'))), 'image/jpeg', q));
+    const c = document.createElement('canvas'), g = c.getContext('2d')!;
+    for (let k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight)); ; k *= 0.85) {
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const b = await new Promise<Blob>((ok, no) => c.toBlob((x) => (x ? ok(x) : no(new Error('Não consegui ler esta foto.'))), 'image/jpeg', q));
+      if (b.size <= max) return b;
+    }
   } catch { throw new Error('Não consegui abrir esta foto. Use JPG ou PNG.'); } finally { URL.revokeObjectURL(url); }
 }
 

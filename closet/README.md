@@ -21,7 +21,9 @@ App de gestão de roupas para celular, iPad e Mac. Next.js, com o Notion como ba
 - Academia, Trabalho e Lazer não se misturam. A separação é feita no servidor (`lib/uso.ts`): a IA só recebe peças do uso pedido. A coluna Uso no Notion manda; vazia, o app deduz pelas ocasiões.
 - Peça sem dono é da primeira pessoa cadastrada.
 - Impermeabilização aparece em calçados e jaquetas (`impermeabiliza` em `lib/uso.ts`).
+- Tratar a foto leva de 1 a 3 minutos (`lib/tratar.ts`): o Claude descreve a peça e acha etiqueta, logo e botões; o Google refaz a foto em estúdio vendo esses detalhes de perto; o Claude compara com a peça real; o Google corrige só o que saiu diferente. Se algo ainda puder estar errado, o app diz o quê. Sem o Claude, a foto sai sem essa conferência.
+- Cada foto tratada custa por volta de US$ 0,25, e até o dobro quando precisa de mais correções (estimativa pelos preços de tabela das duas IAs).
 - As fotos enviadas ao app passam pelas duas IAs. O modelo do Claude usado exige que a Anthropic guarde os pedidos por 30 dias.
 - A IA preenche os campos sozinha ao receber a foto. Numa peça já salva, "Preencher campos" completa só o que está vazio.
-- A foto original fica guardada em "Foto original" ao lado da tratada.
+- A foto original fica guardada em "Foto original" ao lado da tratada, em tamanho maior, porque é dela que os detalhes são copiados quando a foto é tratada de novo.
 - Apagar no app manda para a lixeira do Notion.
