@@ -57,8 +57,10 @@ export const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu e
 
 /** Como a foto vem do servidor: `recorte` é a peça sem fundo; os lugares do armário já trazem sombra e luz; vazio é a foto grande. */
 export type Forma = 'mini' | 'recorte' | 'cheia' | '' | Lugar;
+/** Muda quando o recorte muda: o aparelho guarda as fotos e continuaria mostrando o recorte antigo. */
+const CORTE = 2;
 export const urlFoto = (x: { id: string; links: Links }, versao: string | null, t: Forma = 'mini', qual: keyof Links = 'foto') =>
-  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${t && `&t=${t}`}${x.links[qual] ? `&u=${encodeURIComponent(x.links[qual])}` : ''}` : '';
+  versao ? `/api/foto/${x.id}?v=${versao}&q=${qual}${t && `&t=${t}`}${t && t !== 'mini' && t !== 'cheia' ? `&c=${CORTE}` : ''}${x.links[qual] ? `&u=${encodeURIComponent(x.links[qual])}` : ''}` : '';
 export const fotoDe = (p: Peca, t: Forma = 'recorte') => urlFoto(p, p.foto ?? p.original, t, p.foto ? 'foto' : 'original');
 
 /** Foto que tenta de novo se a rede falhar e avisa quando não dá. */

@@ -73,6 +73,44 @@ function abrirVaos(px: Buffer, peca: Uint8Array, w: number, h: number) {
 }
 
 /**
+ * O fundo que sobra onde o branco largo não entra: o fio claro nos cantos do contorno e a cunha entre a manga e o corpo, ou entre as pernas da calça.
+ * É uma mancha clara encostada no fundo, com tecido mais escuro logo ao lado. Sola e camisa brancas não têm isso, e brilho de metal não é branco de papel: ficam.
+ */
+function limparContorno(px: Buffer, peca: Uint8Array, w: number, h: number) {
+  const n = w * h, visto = new Uint8Array(n), fila = new Int32Array(n), escala = Math.max(w, h) / 1000, d = Math.max(2, Math.round(4 * escala));
+  const v = (i: number) => Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  const volta = [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]];
+  for (let s = 0; s < n; s++) {
+    if (!peca[s] || visto[s] || v(s) < 215) continue;
+    let a = 0, b = 0, encosta = false;
+    fila[b++] = s; visto[s] = 1;
+    while (a < b) {
+      const i = fila[a++], x = i % w;
+      for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n) continue;
+        if (!peca[j]) encosta = true;
+        else if (!visto[j] && v(j) >= 215) { visto[j] = 1; fila[b++] = j; }
+      }
+    }
+    if (!encosta) continue;
+    let papel = 0, perto = 0, soma = 0, q = 0;
+    for (let k = 0; k < b; k++) {
+      const x = fila[k] % w, y = (fila[k] - x) / w;
+      let tem = 0;
+      if (v(fila[k]) >= 250) papel++;
+      for (const [dx, dy] of volta) {
+        const X = x + dx, Y = y + dy, j = Y * w + X;
+        if (X >= 0 && Y >= 0 && X < w && Y < h && peca[j] && v(j) < 205) { soma += v(j); q++; tem = 1; }
+      }
+      perto += tem;
+    }
+    const vizinho = q ? soma / q : 255, fio = b <= 90 * escala * escala && vizinho < 130;
+    const cunha = perto > b * 0.9 && papel > b * (vizinho < 120 ? 0.2 : 0.3) && vizinho < 160;
+    if (fio || cunha) for (let k = 0; k < b; k++) peca[fila[k]] = 0;
+  }
+}
+
+/**
  * Peça sem fundo, aparada rente. Aceita recorte pronto (fundo transparente) ou foto de catálogo (fundo branco).
  * Foto com ambiente ao fundo devolve null: não dá para recortar sem estragar.
  */
@@ -92,6 +130,7 @@ export async function semFundo(b: Buffer, aparar = true): Promise<Crua | null> {
     let peca = new Uint8Array(n);
     for (let i = 0; i < n; i++) peca[i] = fundo[i] && livre[i] ? 0 : 1;
     abrirVaos(px, peca, w, h);
+    limparContorno(px, peca, w, h);
     peca = cresce(peca, w, h, 1, 0) as Uint8Array<ArrayBuffer>; // tira o fio branco do contorno
     const macia = await sharp(Buffer.from(peca.map((v) => v * 255)), { raw: { width: w, height: h, channels: 1 } }).blur(0.8).extractChannel(0).raw().toBuffer();
     for (let i = 0; i < n; i++) px[i * 4 + 3] = macia[i];
