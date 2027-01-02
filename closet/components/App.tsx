@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import type { Dados, Peca } from '@/lib/tipos';
+import type { Dados, LookSugerido, Peca } from '@/lib/tipos';
 import { Acao, Contexto, api, msg } from './ui';
 import { Icone, type NomeIcone } from './icones';
 import { ouvirHistorico, recomecar, reposicionar } from './voltar';
@@ -46,6 +46,7 @@ export default function App() {
     donoDe: (x: { dono: string }) => x.dono || primeiro, // peças antigas, sem dono, são da primeira pessoa cadastrada
     registrar: () => setRegistrando(true),
     montarCom: (p: Peca, uso: string) => { setTimeout(() => { location.replace('#looks'); setSemente({ p, uso }); }); }, // espera a folha da peça fechar e fica no lugar dela no histórico
+    montarIdeia: (ideia: LookSugerido, dono: string) => { setTimeout(() => { location.replace('#looks'); setSemente({ ideia, dono }); }); },
     verAvatares: () => setPessoas(true),
   }), [dados, ativo, primeiro, recarregar]);
 

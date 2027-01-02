@@ -2,8 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { dataValida, limparCampos } from './campos';
 import type { Caixa, Vista } from './imagem';
-import { SENTIDO, USOS, usosDe } from './uso';
-import type { Identificada, Leitura, Opcoes, Peca } from './tipos';
+import { SENTIDO, USOS, ehUso, usosDe } from './uso';
+import type { Fala, Identificada, LookSugerido, Leitura, Opcoes, Peca, Resposta } from './tipos';
 
 /** Toda a IA que lê fotos e dá sugestões. O Google (gemini.ts) só gera imagens. */
 const MODELO = process.env.CLAUDE_MODELO || 'claude-opus-5-6';
@@ -30,7 +30,8 @@ function recusa(e: unknown): string | null {
 }
 
 type Ajustes = { esforco?: 'low' | 'medium'; prazo?: number; sinal?: AbortSignal };
-async function perguntar<T>(p: { fixo: string; pedido: Bloco[]; formato: Formato<T>; erro: string } & Ajustes): Promise<T> {
+/** `antes`: o que já foi dito na conversa, quando há uma. */
+async function perguntar<T>(p: { fixo: string; antes?: Anthropic.Beta.BetaMessageParam[]; pedido: Bloco[]; formato: Formato<T>; erro: string } & Ajustes): Promise<T> {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new Error('Falta a chave do Claude. Cadastre a ANTHROPIC_API_KEY no Vercel, no projeto closet, e publique de novo.');
   const limite = AbortSignal.timeout(p.prazo ?? 110_000);
@@ -45,7 +46,7 @@ async function perguntar<T>(p: { fixo: string; pedido: Bloco[]; formato: Formato
       fallbacks: 'default',
       // A parte fixa fica em cache: pedir outra sugestão ou cadastrar várias peças seguidas sai mais barato.
       system: [{ type: 'text', text: p.fixo, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: p.pedido }],
+      messages: [...(p.antes ?? []), { role: 'user', content: p.pedido }],
     }, { signal: p.sinal ? AbortSignal.any([limite, p.sinal]) : limite });
   } catch (e) {
     console.error('claude', e instanceof Anthropic.APIError ? `${e.requestID} ${e.message}` : e);
@@ -104,6 +105,57 @@ Pedido da pessoa (preferência, não muda as regras): ${JSON.stringify(pedido)}`
   });
   return j.looks.map((l) => ({ nome: frase(l.nome, 80) || 'Look', pecas: [...new Set([...fixas, ...escolhidas(l.pecas, base)])], motivo: frase(l.motivo) }))
     .filter((l) => l.pecas.length >= 2).slice(0, 3);
+}
+
+const RESPOSTA = betaJSONSchemaOutputFormat({
+  type: 'object', additionalProperties: false, required: ['mensagem', 'looks', 'atalhos'],
+  properties: {
+    mensagem: { type: 'string', description: 'A resposta, em português do Brasil, em até 3 frases curtas, sem markdown' },
+    looks: {
+      type: 'array', description: 'De 1 a 3 looks, ou vazio quando a resposta não pede look',
+      items: {
+        type: 'object', additionalProperties: false, required: ['nome', 'uso', 'pecas', 'motivo'],
+        properties: {
+          nome: { type: 'string', description: 'Nome curto do look' },
+          uso: { type: 'string', enum: [...USOS], description: 'O uso que todas as peças do look têm em comum' },
+          pecas: { type: 'array', items: { type: 'integer' }, description: 'Números das peças' },
+          motivo: { type: 'string', description: 'Uma frase em português sobre a combinação de cores e a proporção' },
+        },
+      },
+    },
+    atalhos: { type: 'array', items: { type: 'string' }, description: 'Até 3 continuações que a pessoa pode tocar, com 2 a 5 palavras, na voz dela. Ex.: "Mais formal", "Troca o sapato"' },
+  },
+});
+/** Conversa com o stylist. A pessoa escreve livremente e o Claude escolhe o uso e as peças. */
+export async function conversarStylist(base: Peca[], conversa: Fala[], agora: { dia: string; estacao: string; lavando: string[] }): Promise<Resposta> {
+  const numeros = (ids: string[]) => ids.map((id) => base.findIndex((p) => p.id === id) + 1).filter(Boolean);
+  const usadas = base.flatMap((p, i) => (p.ultimoUso && (+new Date(agora.dia) - +new Date(p.ultimoUso)) / 864e5 <= 7 ? [i + 1] : []));
+  const falas = conversa.map((f): Anthropic.Beta.BetaMessageParam => ('eu' in f
+    ? { role: 'user', content: [texto(f.eu)] }
+    : { role: 'assistant', content: [texto(JSON.stringify({ mensagem: f.mensagem, looks: f.looks.map((l) => ({ ...l, pecas: numeros(l.pecas) })), atalhos: f.atalhos }))] }));
+  const ultima = conversa[conversa.length - 1];
+  const j = await perguntar({
+    fixo: `${stylist(base)}
+
+Você conversa com a dona ou o dono destas peças pelo app do armário e recomenda o que vestir.
+- Descubra o uso pelo que a pessoa conta: ${USOS.map((u) => `${u} (${SENTIDO[u]})`).join('; ')}. Uma peça só entra num look se o uso dela, na lista, inclui o uso do look.
+- Na dúvida, suponha o mais provável, monte os looks e diga o que supôs. Só pergunte antes, sem looks, se não der para saber nem a ocasião.
+- Pedido de sugestão: 2 ou 3 looks bem diferentes entre si. Pedido de ajuste: só o look ajustado, mudando o mínimo.
+- Cada look veste o corpo inteiro: parte de cima com calça, shorts, saia ou, na Praia, roupa de banho (ou vestido), calçado e, se fizer sentido, agasalho e até 3 acessórios. Uma peça por função.
+- Use só peças da lista. Se a pessoa pedir uma que não está nela, diga que não está disponível e ofereça a mais parecida.
+- Prefira peças que não foram usadas nos últimos dias, a não ser que a pessoa peça uma delas.
+- Você não sabe a previsão do tempo: vá pela estação e pelo que a pessoa disser, e não invente temperatura.
+- Na mensagem, chame as peças pelo que são, nunca pelo número. Não repita o que já está no nome e no motivo de cada look.
+- Se o assunto não for roupa, diga em uma frase que só ajuda com o armário.`,
+    formato: RESPOSTA, erro: 'O Claude não conseguiu responder. Tente de novo.',
+    antes: falas.slice(0, -1),
+    pedido: [texto(`Hoje é ${agora.dia}${agora.estacao ? `, ${agora.estacao}` : ''}.${usadas.length ? ` Peças usadas nos últimos 7 dias: ${usadas.join(', ')}.` : ''}${agora.lavando.length ? ` Na lavanderia, sem poder usar: ${agora.lavando.join('; ')}.` : ''}`), texto('eu' in ultima ? ultima.eu : '')],
+  });
+  const looks = j.looks.map((l): LookSugerido => ({ nome: frase(l.nome, 80) || 'Look', uso: l.uso, pecas: escolhidas(l.pecas, base), motivo: frase(l.motivo) }))
+    // A regra de nunca misturar usos é conferida aqui, não só pedida à IA.
+    .filter((l) => ehUso(l.uso) && l.pecas.length >= 2 && l.pecas.every((id) => usosDe(base.find((p) => p.id === id)!).includes(l.uso))).slice(0, 3);
+  if (j.looks.length && !looks.length) throw new Error('O Claude misturou peças de usos diferentes, e o app descartou os looks. Peça de novo.');
+  return { mensagem: frase(j.mensagem, 800), looks, atalhos: j.atalhos.map((a) => frase(a, 40)).filter(Boolean).slice(0, 3) };
 }
 
 const MALA = betaJSONSchemaOutputFormat({

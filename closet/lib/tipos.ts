@@ -75,6 +75,11 @@ export type Remessa = {
 };
 export type Identificada = { descricao: string; candidatos: string[]; certeza: 'alta' | 'media' | 'baixa' };
 
+/** Conversa com o stylist: o que a pessoa disse e o que o Claude respondeu. */
+export type LookSugerido = { nome: string; uso: string; pecas: string[]; motivo: string };
+export type Resposta = { mensagem: string; looks: LookSugerido[]; atalhos: string[] };
+export type Fala = { eu: string } | Resposta;
+
 export type Dados = { pecas: Peca[]; looks: Look[]; pessoas: Pessoa[]; viagens: Viagem[]; remessas: Remessa[]; opcoes: Opcoes };
 
 /** Resposta da leitura automática: o que foi lido e o que é só estimativa visual. */
