@@ -26,7 +26,10 @@ const sel = (p: any): string => p?.select?.name ?? '';
 const multi = (p: any): string[] => (p?.multi_select ?? []).map((o: any) => o.name);
 const arquivo = (p: any): string | null => {
   const f = p?.files?.[0];
-  return f?.file?.url ?? f?.external?.url ?? null;
+  const url: string | null = f?.file?.url ?? f?.external?.url ?? null;
+  // Foto no Drive: a miniatura passa por um desvio; este é o endereço final, com o arquivo no caminho.
+  const drive = url?.match(/^https:\/\/drive\.google\.com\/thumbnail\?(?:.*&)?id=([\w-]+)/);
+  return drive ? `https://lh3.googleusercontent.com/d/${drive[1]}=w2000` : url;
 };
 /** Os links do Notion mudam a cada hora; o caminho, sem a assinatura, só muda com o arquivo. */
 const versao = (url: string | null) => url && createHash('sha1').update(url.split('?')[0]).digest('hex').slice(0, 12);
